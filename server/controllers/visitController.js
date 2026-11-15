@@ -1,12 +1,11 @@
 const supabase = require("../config/supabase");
 
-/**
- * ดึงประวัติการรักษารวมทั้งหมดของเจ้าของสัตว์เลี้ยง (เรียงจากล่าสุดไปเก่าสุด)
- */
+/* ดึงประวัติการรักษารวมทั้งหมดของเจ้าของสัตว์เลี้ยง (เรียงจากล่าสุดไปเก่าสุด) */
 exports.getVisitHistoryByOwnerId = async (req, res) => {
   try {
-    const { ownerId } = req.params;
+    const { ownerId } = req.params; // รับรหัสเจ้าของสัตว์เลี้ยง
 
+    // ดึงบันทึกการรักษาโดยเชื่อมตาราง appointments, pets, vets และ clinic_staff
     const { data, error } = await supabase
       .from("visit_records")
       .select(`
@@ -36,15 +35,16 @@ exports.getVisitHistoryByOwnerId = async (req, res) => {
           last_name
         )
       `)
-      .eq("appointments.pets.pet_owner_id", ownerId)
-      .order("visit_date", { ascending: false })
-      .order("visit_time", { ascending: false });
+      .eq("appointments.pets.pet_owner_id", ownerId) // กรองเฉพาะสัตว์เลี้ยงของเจ้าของคนนี้
+      .order("visit_date", { ascending: false }) // เรียงวันที่ล่าสุดขึ้นก่อน
+      .order("visit_time", { ascending: false }); // เรียงเวลาล่าสุดขึ้นก่อน
 
     if (error) {
       console.error("Supabase Error:", error);
       return res.status(400).json({ message: error.message });
     }
 
+    // จัดรูปแบบข้อมูลให้ง่ายต่อการนำไปแสดงผลในฝั่งแอปพลิเคชัน
     const formattedData = data.map((item) => ({
       visit_id: item.visit_id,
       pet_id: item.appointments?.pets?.pet_id,
@@ -72,13 +72,12 @@ exports.getVisitHistoryByOwnerId = async (req, res) => {
   }
 };
 
-/**
- * ดึงรายละเอียดประวัติการรักษาตาม visit_id (รวมข้อมูลจาก visit_records, appointments, vets และ clinic_staff)
- */
+/* ดึงรายละเอียดประวัติการรักษาตาม visit_id (รวมข้อมูลจาก visit_records, appointments, vets และ clinic_staff)  */
 exports.getVisitDetailById = async (req, res) => {
   try {
-    const { id } = req.params;
+    const { id } = req.params; // รับรหัสบันทึกการรักษา (visit_id)
 
+    // ดึงรายละเอียดการรักษาแบบเจาะจง 1 รายการพร้อมรูปโปรไฟล์ของสัตวแพทย์และเจ้าหน้าที่
     const { data, error } = await supabase
       .from("visit_records")
       .select(`
@@ -113,6 +112,7 @@ exports.getVisitDetailById = async (req, res) => {
       return res.status(404).json({ message: "ไม่พบข้อมูลประวัติการรักษา" });
     }
 
+    // จัดโครงสร้างข้อมูลตอบกลับสำหรับหน้า VisitDetail
     const formattedData = {
       visit_id: data.visit_id,
       visit_date: data.visit_date,

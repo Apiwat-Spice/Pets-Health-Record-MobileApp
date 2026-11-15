@@ -10,21 +10,24 @@ import ScanQr from "../screens/PetOwner/ScanQr";
 import ClinicScreen from "../screens/PetOwner/ClinicScreen";
 import Profile from "../screens/PetOwner/Profile";
 
+// สร้างตัวจัดการแถบเมนูนำทางด้านล่าง (Bottom Tab Navigator)
 const Tab = createBottomTabNavigator();
 
+// Component หลักสำหรับจัดการแถบเมนูหลักของฝั่งเจ้าของสัตว์เลี้ยง
 export default function PetOwnerTabs({ setIsLoggedIn }) {
-  const insets = useSafeAreaInsets();
+  const insets = useSafeAreaInsets(); // ดึงระยะขอบปลอดภัยด้านล่างของหน้าจอ (เช่น แถบ Home Indicator)
 
+  // ส่วนของ UI แถบเมนูนำทาง
   return (
     <Tab.Navigator
       screenOptions={{
-        headerShown: false,
-        tabBarActiveTintColor: "#2C4A6F",
-        tabBarInactiveTintColor: "#94A3B8",
+        headerShown: false, // ซ่อนแถบ Header
+        tabBarActiveTintColor: "#2C4A6F", // สีไอคอนและข้อความเมื่อแท็บถูกเลือก
+        tabBarInactiveTintColor: "#94A3B8", // สีไอคอนและข้อความเมื่อแท็บไม่ได้ถูกเลือก
         tabBarStyle: [
           styles.tabBar,
           {
-            height: 56 + insets.bottom,
+            height: 56 + insets.bottom, // ปรับความสูงแถบเมนูให้รองรับระยะขอบด้านล่างของแต่ละอุปกรณ์
             paddingBottom: insets.bottom > 0 ? insets.bottom : 6,
           },
         ],
@@ -32,6 +35,7 @@ export default function PetOwnerTabs({ setIsLoggedIn }) {
         tabBarItemStyle: styles.tabBarItem,
       }}
     >
+      {/* หน้าแรก (Dashboard) */}
       <Tab.Screen
         name="Dashboard"
         component={DashboardPetOwner}
@@ -43,6 +47,7 @@ export default function PetOwnerTabs({ setIsLoggedIn }) {
         }}
       />
 
+      {/* รายการสัตว์เลี้ยงของฉัน */}
       <Tab.Screen
         name="MyPets"
         component={Pets}
@@ -54,6 +59,7 @@ export default function PetOwnerTabs({ setIsLoggedIn }) {
         }}
       />
 
+      {/* สแกน QR Code */}
       <Tab.Screen
         name="Scan QR"
         component={ScanQr}
@@ -65,6 +71,7 @@ export default function PetOwnerTabs({ setIsLoggedIn }) {
         }}
       />
 
+      {/* ข้อมูลและนัดหมายคลินิก */}
       <Tab.Screen
         name="Clinic"
         component={ClinicScreen}
@@ -76,6 +83,7 @@ export default function PetOwnerTabs({ setIsLoggedIn }) {
         }}
       />
 
+      {/* โปรไฟล์และการตั้งค่าบัญชี (ส่งฟังก์ชัน setIsLoggedIn เพื่อรองรับการออกจากระบบ) */}
       <Tab.Screen
         name="Profile"
         options={{
@@ -93,21 +101,22 @@ export default function PetOwnerTabs({ setIsLoggedIn }) {
   );
 }
 
+// ส่วนกำหนดสไตล์
 const styles = StyleSheet.create({
   tabBar: {
-    backgroundColor: "#FFFFFF",
-    borderTopWidth: 1,
-    borderTopColor: "#E2EBF2",
-    paddingTop: 6,
-    elevation: 0,
-    shadowOpacity: 0,
+    backgroundColor: "#FFFFFF", // พื้นหลังแถบเมนูสีขาว
+    borderTopWidth: 1, // เส้นขอบบางด้านบน
+    borderTopColor: "#E2EBF2", // สีเส้นขอบด้านบน
+    paddingTop: 6, // ระยะห่างด้านบนภายในแถบเมนู
+    elevation: 0, // ปิดเงาบน Android
+    shadowOpacity: 0, // ปิดเงาบน iOS
   },
   tabBarLabel: {
-    fontSize: 11,
+    fontSize: 11, // ขนาดตัวอักษรชื่อแท็บ
     fontWeight: "600",
-    marginTop: 2,
+    marginTop: 2, // ระยะห่างระหว่างไอคอนกับข้อความ
   },
   tabBarItem: {
-    paddingVertical: 2,
+    paddingVertical: 2, // ระยะห่างบนล่างของแต่ละปุ่มแท็บ
   },
 });

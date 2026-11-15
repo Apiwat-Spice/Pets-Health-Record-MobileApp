@@ -1,12 +1,11 @@
 const supabase = require("../config/supabase");
 
-/**
- * สร้างคำขอนัดหมายใหม่
- */
+/* สร้างคำขอนัดหมายใหม่ */
 exports.bookAppointment = async (req, res) => {
     try {
-        const { pet_id, appointment_date, appointment_time, type, title, detail, status } = req.body;
+        const { pet_id, appointment_date, appointment_time, type, title, detail, status } = req.body; // รับข้อมูลการจองนัดหมาย
 
+        // บันทึกรายการนัดหมายใหม่ลงในตาราง appointments
         const { data, error: insertError } = await supabase.from("appointments").insert([{
             pet_id: pet_id,
             appointment_date: appointment_date,
@@ -14,7 +13,7 @@ exports.bookAppointment = async (req, res) => {
             type: type || 'Appointment',
             title: title || 'Health Checkup',
             detail: detail || '',
-            status: status || 'pending'
+            status: status || 'pending' // ตั้งสถานะเริ่มต้นเป็นรออนุมัติ (pending)
         }]).select();
 
         if (insertError) throw insertError;
@@ -26,26 +25,26 @@ exports.bookAppointment = async (req, res) => {
     }
 };
 
-/**
- * ดึงประวัติการนัดหมายทั้งหมดของสัตว์เลี้ยงของเจ้าของ
- */
+/* ดึงประวัติการนัดหมายทั้งหมดของสัตว์เลี้ยงของเจ้าของ */
 exports.getHistory = async (req, res) => {
     try {
-        const { ownerId } = req.params;
+        const { ownerId } = req.params; // รับรหัสเจ้าของสัตว์เลี้ยง
         if (!ownerId) return res.status(400).json({ message: "ไม่พบรหัสเจ้าของสัตว์เลี้ยง" });
 
-        const FIXED_CLINIC_ID = 2;
+        const FIXED_CLINIC_ID = 2; // รหัสคลินิกหลักของระบบ
 
+        // ค้นหารหัสสัตว์เลี้ยงทั้งหมดที่เป็นของเจ้าของคนนี้
         const { data: pets, error: petsError } = await supabase
             .from("pets")
             .select("pet_id")
             .eq("pet_owner_id", ownerId);
 
         if (petsError) throw petsError;
-        if (!pets || pets.length === 0) return res.status(200).json([]);
+        if (!pets || pets.length === 0) return res.status(200).json([]); // คืนค่าอาเรย์ว่างหากยังไม่มีสัตว์เลี้ยง
 
-        const petIds = pets.map(pet => pet.pet_id);
+        const petIds = pets.map(pet => pet.pet_id); // รวมรหัสสัตว์เลี้ยงเป็นอาเรย์
 
+        // ดึงรายการนัดหมายทั้งหมดของสัตว์เลี้ยงกลุ่มนี้ เรียงจากวันเวลาล่าสุด
         const { data: appointments, error } = await supabase
             .from("appointments")
             .select("*, pets(pet_name, animal_type)")
@@ -55,6 +54,7 @@ exports.getHistory = async (req, res) => {
 
         if (error) throw error;
 
+        // ดึงชื่อและเบอร์ติดต่อของคลินิกมาแนบกับรายการนัดหมาย
         const { data: clinicData } = await supabase
             .from("clinics")
             .select("clinic_name, phone")
@@ -76,15 +76,13 @@ exports.getHistory = async (req, res) => {
     }
 };
 
-/**
- * ดึงรายละเอียดการนัดหมายตามรหัสการนัดหมาย (ID)
- */
+/* ดึงรายละเอียดการนัดหมายตามรหัสการนัดหมาย (ID) */ 
 exports.getAppointmentById = async (req, res) => {
     try {
-        const { id } = req.params;
+        const { id } = req.params; // รับรหัสการนัดหมาย
         const FIXED_CLINIC_ID = 2;
 
-        // 1. ดึงข้อมูลนัดหมาย สัตว์เลี้ยง และสัตวแพทย์
+        // ดึงข้อมูลนัดหมาย สัตว์เลี้ยง และสัตวแพทย์
         const { data: appointment, error: appError } = await supabase
             .from("appointments")
             .select(`
@@ -98,7 +96,7 @@ exports.getAppointmentById = async (req, res) => {
         if (appError) throw appError;
         if (!appointment) return res.status(404).json({ message: "ไม่พบข้อมูลการนัดหมายนี้" });
 
-        // 2. ดึงข้อมูลเจ้าหน้าที่ผู้บันทึกจาก visit_records (ถ้ามี)
+        // ดึงข้อมูลเจ้าหน้าที่ผู้บันทึกจาก visit_records (ถ้ามี)
         let staffData = null;
         const { data: visitRow } = await supabase
             .from("visit_records")
@@ -110,13 +108,14 @@ exports.getAppointmentById = async (req, res) => {
             staffData = visitRow.clinic_staff;
         }
 
-        // 3. ดึงข้อมูลคลินิก
+        // ดึงข้อมูลคลินิก
         const { data: clinicData } = await supabase
             .from("clinics")
             .select("clinic_name, phone")
             .eq("clinic_id", FIXED_CLINIC_ID)
             .single();
 
+        // แนบข้อมูลคลินิกและเจ้าหน้าที่เข้ากับออบเจ็กต์นัดหมาย
         appointment.clinics = {
             clinic_name: clinicData?.clinic_name || 'คลินิกรักษาสัตว์',
             phone: clinicData?.phone || ''
@@ -130,13 +129,12 @@ exports.getAppointmentById = async (req, res) => {
     }
 };
 
-/**
- * ดึงรายการนัดหมายตามคลินิกและวันที่ เพื่อเช็กช่วงเวลาคิวที่ไม่ว่าง
- */
+/* ดึงรายการนัดหมายตามคลินิกและวันที่ เพื่อเช็กช่วงเวลาคิวที่ไม่ว่าง */
 exports.getAppointmentsByClinicAndDate = async (req, res) => {
     try {
-        const { clinicId, date } = req.params;
+        const { clinicId, date } = req.params; // รับรหัสคลินิกและวันที่ต้องการตรวจสอบคิว
 
+        // นับจำนวนสัตวแพทย์ทั้งหมดในระบบเพื่อใช้กำหนดจำนวนคิวที่รับได้พร้อมกันในแต่ละช่วงเวลา
         const { count: vetCount, error: vetError } = await supabase
             .from("vets")
             .select("*", { count: 'exact', head: true });
@@ -144,6 +142,7 @@ exports.getAppointmentsByClinicAndDate = async (req, res) => {
         if (vetError) throw vetError;
         const totalVets = (vetCount && vetCount > 0) ? vetCount : 1;
 
+        // ดึงรายการนัดหมายในวันที่ระบุที่มีสถานะรออนุมัติหรือยืนยันแล้ว
         const { data: appointments, error: apptError } = await supabase
             .from("appointments")
             .select(`
@@ -167,14 +166,13 @@ exports.getAppointmentsByClinicAndDate = async (req, res) => {
     }
 };
 
-/**
- * ยกเลิกการนัดหมายโดยเจ้าของสัตว์เลี้ยง
- */
+/* ยกเลิกการนัดหมายโดยเจ้าของสัตว์เลี้ยง */
 exports.cancelAppointment = async (req, res) => {
     try {
-        const { id } = req.params;
-        const { status_detail } = req.body;
+        const { id } = req.params; // รหัสนัดหมายที่ต้องการยกเลิก
+        const { status_detail } = req.body; // เหตุผลการยกเลิกนัดหมาย
 
+        // อัปเดตสถานะเป็น cancelled พร้อมบันทึกเหตุผล
         const { data, error } = await supabase
             .from("appointments")
             .update({

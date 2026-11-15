@@ -4,31 +4,59 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { API_URL } from '../../config';
 
-export default function VisitDetail({ navigation, route }) {
-    const { visitId } = route.params || {};
-    const [visitData, setVisitData] = useState(null);
-    const [loading, setLoading] = useState(true);
+// ฟังก์ชันแปลงวันที่จากฐานข้อมูลให้อยู่ในรูปแบบวันที่ภาษาไทย (เช่น 15 พ.ย. 2569)
+const formatThaiDate = (dateString) => {
+    if (!dateString) return '-';
+    const datePart = String(dateString).split('T')[0].split(' ')[0]; // ตัดเฉพาะส่วนวันที่ YYYY-MM-DD
+    const parts = datePart.split('-');
+    if (parts.length !== 3) return dateString;
 
+    const year = parseInt(parts[0], 10);
+    const monthIndex = parseInt(parts[1], 10) - 1;
+    const day = parseInt(parts[2], 10);
+
+    if (isNaN(year) || isNaN(monthIndex) || isNaN(day) || monthIndex < 0 || monthIndex > 11) {
+        return dateString;
+    }
+
+    const thaiMonths = [
+        'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.',
+        'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'
+    ];
+
+    const thaiYear = year < 2400 ? year + 543 : year; // แปลงปี ค.ศ. เป็น พ.ศ.
+    return `${day} ${thaiMonths[monthIndex]} ${thaiYear}`;
+};
+
+// Component หลักของหน้ารายละเอียดประวัติการรักษาแต่ละครั้ง
+export default function VisitDetail({ navigation, route }) {
+    const { visitId } = route.params || {}; // รับรหัสประวัติการรักษาที่ส่งมาจากหน้าก่อนหน้า
+    const [visitData, setVisitData] = useState(null); // เก็บข้อมูลรายละเอียดการรักษาทั้งหมด
+    const [loading, setLoading] = useState(true); // สถานะกำลังโหลดข้อมูล
+
+    // โหลดข้อมูลรายละเอียดการรักษาเมื่อเปิดหน้านี้
     useEffect(() => {
         fetchVisitDetail();
     }, []);
 
+    // ฟังก์ชันดึงข้อมูลรายละเอียดบันทึกการรักษาจาก API
     const fetchVisitDetail = async () => {
         try {
-            const response = await fetch(`${API_URL}/visit-records/${visitId}`);
+            const response = await fetch(`${API_URL}/visit-records/${visitId}`); // ยิง API ขอข้อมูลบันทึกการรักษา
             if (response.ok) {
                 const data = await response.json();
-                setVisitData(data);
+                setVisitData(data); // บันทึกข้อมูลลง State
             } else {
                 Alert.alert('แจ้งเตือน', 'ไม่สามารถโหลดข้อมูลรายละเอียดการรักษาได้');
             }
         } catch (error) {
             console.log('Error fetching visit detail:', error);
         } finally {
-            setLoading(false);
+            setLoading(false); // ปิดตัวหมุนโหลดข้อมูล
         }
     };
 
+    // แสดงตัวหมุนกลางหน้าจอระหว่างรอโหลดข้อมูล
     if (loading) {
         return (
             <View style={styles.loaderContainer}>
@@ -37,6 +65,7 @@ export default function VisitDetail({ navigation, route }) {
         );
     }
 
+    // ฟังก์ชันแปลชื่อหัวข้อบริการจากภาษาอังกฤษเป็นภาษาไทย
     const translateTitle = (title) => {
         switch (title) {
             case 'Health Checkup': return 'ตรวจสุขภาพประจำปี';
@@ -48,16 +77,20 @@ export default function VisitDetail({ navigation, route }) {
         }
     };
 
+    // จัดเตรียมชื่อสัตวแพทย์ผู้ทำการรักษาสำหรับแสดงผล
     const vetDisplayName = visitData?.vet_name || (visitData?.vets?.first_name
         ? `${visitData.vets.first_name} ${visitData.vets.last_name || ''}`.trim()
         : 'ไม่ระบุรายชื่อสัตวแพทย์');
 
+    // จัดเตรียมชื่อเจ้าหน้าที่ผู้บันทึกข้อมูลสำหรับแสดงผล
     const staffDisplayName = visitData?.staff_name || (visitData?.clinic_staff?.first_name
         ? `${visitData.clinic_staff.first_name} ${visitData.clinic_staff.last_name || ''}`.trim()
         : 'เจ้าหน้าที่คลินิก');
 
+    // ส่วนของ UI
     return (
         <SafeAreaView style={styles.container}>
+            {/* แถบ Header ด้านบน */}
             <View style={styles.header}>
                 <Pressable onPress={() => navigation.goBack()} style={styles.backButton}>
                     <Feather name="arrow-left" size={24} color="#FFF" />
@@ -78,7 +111,7 @@ export default function VisitDetail({ navigation, route }) {
 
                     <View style={styles.rowItem}>
                         <Text style={styles.label}>วันที่เข้ารับบริการ</Text>
-                        <Text style={styles.value}>{visitData?.visit_date} {visitData?.visit_time ? `เวลา ${visitData.visit_time.substring(0, 5)} น.` : ''}</Text>
+                        <Text style={styles.value}>{formatThaiDate(visitData?.visit_date)} {visitData?.visit_time ? `เวลา ${visitData.visit_time.substring(0, 5)} น.` : ''}</Text>
                     </View>
 
                     <View style={styles.rowItem}>
@@ -154,42 +187,80 @@ export default function VisitDetail({ navigation, route }) {
     );
 }
 
+// ส่วนกำหนดสไตล์
 const styles = StyleSheet.create({
-    container: { flex: 1, backgroundColor: '#EAF4F4' },
-    loaderContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-    header: { backgroundColor: '#0056D2', padding: 20, paddingTop: 20, flexDirection: 'row', alignItems: 'center' },
-    backButton: { marginRight: 15 },
-    headerTitle: { color: '#FFF', fontSize: 20, fontWeight: 'bold' },
-    contentContainer: { padding: 15, paddingBottom: 30 },
+    container: { flex: 1, backgroundColor: '#EAF4F4' }, // พื้นหลังหลักสีฟ้าอมเขียวอ่อน
+    loaderContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' }, // จัดตัวหมุนกลางหน้าจอ
+    header: {
+        backgroundColor: '#0056D2', // สีแถบส่วนหัวสีน้ำเงิน
+        padding: 20,
+        paddingTop: 20,
+        flexDirection: 'row', // จัดปุ่มย้อนกลับและหัวข้อแนวนอน
+        alignItems: 'center' // จัดกึ่งกลางแนวตั้ง
+    },
+    backButton: { marginRight: 15 }, // ระยะห่างด้านขวาปุ่มย้อนกลับ
+    headerTitle: { color: '#FFF', fontSize: 20, fontWeight: 'bold' }, // ตัวอักษรหัวข้อหน้าจอ
+    contentContainer: { padding: 15, paddingBottom: 30 }, // ระยะห่างรอบเนื้อหาภายใน ScrollView
 
-    sectionCard: { backgroundColor: '#FFF', borderRadius: 12, padding: 16, marginBottom: 15, shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 3, elevation: 2 },
-    sectionTitle: { fontSize: 16, fontWeight: 'bold', color: '#0056D2', marginBottom: 12, borderBottomWidth: 1, borderBottomColor: '#F0F0F0', paddingBottom: 6 },
+    sectionCard: {
+        backgroundColor: '#FFF', // พื้นหลังการ์ดสีขาว
+        borderRadius: 12, // มุมโค้ง
+        padding: 16, // ระยะห่างภายใน
+        marginBottom: 15, // ระยะห่างระหว่างการ์ด
+        shadowColor: '#000', // สีเงา
+        shadowOpacity: 0.05, // ความจางเงา
+        shadowRadius: 3, // รัศมีเงา
+        elevation: 2 // เงาบน Android
+    },
+    sectionTitle: {
+        fontSize: 16,
+        fontWeight: 'bold',
+        color: '#0056D2', // สีน้ำเงินเข้ม
+        marginBottom: 12,
+        borderBottomWidth: 1, // เส้นคั่นใต้หัวข้อการ์ด
+        borderBottomColor: '#F0F0F0',
+        paddingBottom: 6
+    },
 
-    rowItem: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 },
-    label: { fontSize: 13, color: '#666', flex: 1, marginRight: 10 },
-    value: { fontSize: 13, color: '#333', fontWeight: '500', flex: 1.2, textAlign: 'right' },
+    rowItem: {
+        flexDirection: 'row', // จัดป้ายชื่อซ้ายและค่าข้อมูลขวาแนวนอน
+        justifyContent: 'space-between', // กระจายชิดซ้ายและขวา
+        alignItems: 'flex-start',
+        marginBottom: 12
+    },
+    label: { fontSize: 13, color: '#666', flex: 1, marginRight: 10 }, // ป้ายหัวข้อฝั่งซ้าย
+    value: { fontSize: 13, color: '#333', fontWeight: '500', flex: 1.2, textAlign: 'right' }, // ค่าข้อมูลฝั่งขวา
 
-    blockItem: { marginBottom: 14 },
-    subLabel: { fontSize: 13, fontWeight: '600', color: '#0056D2', marginBottom: 4 },
-    blockValue: { fontSize: 13, color: '#333', backgroundColor: '#F8FBFF', padding: 10, borderRadius: 8, borderWidth: 1, borderColor: '#EAF4F4', lineHeight: 18 },
+    blockItem: { marginBottom: 14 }, // กล่องแสดงรายละเอียดแบบเต็มความกว้าง
+    subLabel: { fontSize: 13, fontWeight: '600', color: '#0056D2', marginBottom: 4 }, // หัวข้อย่อยของผลการตรวจ
+    blockValue: {
+        fontSize: 13,
+        color: '#333',
+        backgroundColor: '#F8FBFF', // พื้นหลังกล่องข้อความสีฟ้าอ่อนมาก
+        padding: 10,
+        borderRadius: 8, // มุมโค้ง
+        borderWidth: 1, // ขอบบาง
+        borderColor: '#EAF4F4',
+        lineHeight: 18 // ระยะห่างระหว่างบรรทัดให้อ่านง่าย
+    },
 
     // สไตล์ วงกลมรูปบุคลากร (Avatar 40px)
-    personRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 4 },
+    personRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 4 }, // แถวแสดงรูปและชื่อบุคลากร
     avatarCircle: {
-        width: 40,
-        height: 40,
-        borderRadius: 20,
-        backgroundColor: '#EBF3FA',
-        justifyContent: 'center',
-        alignItems: 'center',
-        marginRight: 12,
+        width: 40, // ความกว้างวงกลมรูป
+        height: 40, // ความสูงวงกลมรูป
+        borderRadius: 20, // มุมโค้งวงกลม
+        backgroundColor: '#EBF3FA', // สีพื้นหลังตอนไม่มีรูป
+        justifyContent: 'center', // จัดไอคอนกึ่งกลางแนวตั้ง
+        alignItems: 'center', // จัดไอคอนกึ่งกลางแนวนอน
+        marginRight: 12, // ระยะห่างด้านขวา
         borderWidth: 1,
         borderColor: '#E2E8F0',
-        overflow: 'hidden'
+        overflow: 'hidden' // ตัดส่วนเกินรูปภาพ
     },
-    avatarImage: { width: '100%', height: '100%' },
-    personInfo: { flex: 1 },
-    personRoleLabel: { fontSize: 11, color: '#666', fontWeight: '500' },
-    personNameText: { fontSize: 13, color: '#333', fontWeight: 'bold', marginTop: 1 },
-    personDivider: { height: 1, backgroundColor: '#F0F0F0', marginVertical: 10 }
+    avatarImage: { width: '100%', height: '100%' }, // รูปโปรไฟล์เต็มกรอบวงกลม
+    personInfo: { flex: 1 }, // กล่องข้อความตำแหน่งและชื่อ
+    personRoleLabel: { fontSize: 11, color: '#666', fontWeight: '500' }, // ป้ายตำแหน่งบุคลากร
+    personNameText: { fontSize: 13, color: '#333', fontWeight: 'bold', marginTop: 1 }, // ชื่อ-นามสกุลบุคลากร
+    personDivider: { height: 1, backgroundColor: '#F0F0F0', marginVertical: 10 } // เส้นคั่นระหว่างสัตวแพทย์กับเจ้าหน้าที่
 });

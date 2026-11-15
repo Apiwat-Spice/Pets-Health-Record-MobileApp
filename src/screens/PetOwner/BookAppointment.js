@@ -20,24 +20,51 @@ import * as SecureStore from 'expo-secure-store';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { API_URL } from '../../config';
 
-const getLocalDateString = (d = new Date()) => {
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
+// ฟังก์ชันแปลงวันที่เป็นรูปแบบไทย
+const formatThaiDate = (dateString) => {
+  if (!dateString) return '-'; // ถ้าไม่มีข้อมูลวันที่ให้คืนค่า -
+  const datePart = String(dateString).split('T')[0].split(' ')[0]; // ตัดเอาเฉพาะส่วนวันที่ YYYY-MM-DD
+  const parts = datePart.split('-'); // แยกปี เดือน วัน ออกจากกัน
+  if (parts.length !== 3) return dateString; // ถ้ารูปแบบไม่ครบ 3 ส่วนให้คืนค่าเดิม
+
+  const year = parseInt(parts[0], 10); // แปลงปีเป็นตัวเลข
+  const monthIndex = parseInt(parts[1], 10) - 1; // แปลงเดือนเป็น 0-11
+  const day = parseInt(parts[2], 10); // แปลงวันที่เป็นตัวเลข
+
+  if (isNaN(year) || isNaN(monthIndex) || isNaN(day) || monthIndex < 0 || monthIndex > 11) { // เช็คว่าเป็นวันที่ที่ถูกต้องไหม
+    return dateString; // ถ้าแปลงไม่ได้ให้คืนค่าเดิม
+  }
+
+  const thaiMonths = [ // อาเรย์ชื่อย่อเดือนทั้ง 12 เดือน
+    'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.',
+    'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'
+  ];
+
+  const thaiYear = year < 2400 ? year + 543 : year; // ถ้าเป็นปี ค.ศ. บวก 543 เป็น พ.ศ.
+  return `${day} ${thaiMonths[monthIndex]} ${thaiYear}`; // คืนค่าวันที่แบบไทย
 };
 
+// ฟังก์ชันแปลง Date Object เป็นข้อความ YYYY-MM-DD ตามเวลาท้องถิ่น
+const getLocalDateString = (d = new Date()) => {
+  const year = d.getFullYear(); // ดึงปี ค.ศ.
+  const month = String(d.getMonth() + 1).padStart(2, '0'); // ดึงเดือนและเติม 0 ด้านหน้าให้ครบ 2 หลัก
+  const day = String(d.getDate()).padStart(2, '0'); // ดึงวันที่และเติม 0 ด้านหน้าให้ครบ 2 หลัก
+  return `${year}-${month}-${day}`; // คืนค่า YYYY-MM-DD
+};
+
+// Component หลักของหน้าจองนัดหมายคลินิก
 export default function BookAppointment({ navigation, route }) {
-  const { clinic: initialClinic } = route.params || {};
-  const [clinic, setClinic] = useState(initialClinic);
+  // State เก็บข้อมูลในหน้าจอ
+  const { clinic: initialClinic } = route.params || {}; // รับข้อมูลคลินิกที่ส่งมาจากหน้าก่อนหน้า
+  const [clinic, setClinic] = useState(initialClinic); // เก็บข้อมูลรายละเอียดคลินิก
 
-  const [petModalVisible, setPetModalVisible] = useState(false);
-  const [petValue, setPetValue] = useState(null);
-  const [petItems, setPetItems] = useState([]);
-  const [loadingPets, setLoadingPets] = useState(true);
+  const [petModalVisible, setPetModalVisible] = useState(false); // สถานะเปิด/ปิด Modal เลือกสัตว์เลี้ยง
+  const [petValue, setPetValue] = useState(null); // เก็บ ID สัตว์เลี้ยงที่เลือก
+  const [petItems, setPetItems] = useState([]); // เก็บรายการสัตว์เลี้ยงทั้งหมดของผู้ใช้
+  const [loadingPets, setLoadingPets] = useState(true); // สถานะกำลังโหลดรายชื่อสัตว์เลี้ยง
 
-  const [titleModalVisible, setTitleModalVisible] = useState(false);
-  const [titleValue, setTitleValue] = useState(null);
+  const [titleModalVisible, setTitleModalVisible] = useState(false); // สถานะเปิด/ปิด Modal เลือกหัวข้อนัดหมาย
+  const [titleValue, setTitleValue] = useState(null); // เก็บค่าหัวข้อนัดหมายที่เลือก
 
   // 4 บริการหลักของสัตวแพทย์
   const [titleItems] = useState([
@@ -47,161 +74,167 @@ export default function BookAppointment({ navigation, route }) {
     { label: 'ทำหมัน (Spay / Neuter)', value: 'Spay / Neuter' },
   ]);
 
-  const [note, setNote] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [imageError, setImageError] = useState(false);
+  const [note, setNote] = useState(''); // เก็บรายละเอียดอาการเพิ่มเติม
+  const [loading, setLoading] = useState(false); // สถานะกำลังส่งข้อมูลการจอง
+  const [imageError, setImageError] = useState(false); // สถานะหากโหลดรูปโปรไฟล์คลินิกไม่สำเร็จ
 
-  const todayStr = getLocalDateString();
-  const [dateText, setDateText] = useState(todayStr);
-  const [dateObj, setDateObj] = useState(new Date());
-  const [showDatePicker, setShowDatePicker] = useState(false);
+  const todayStr = getLocalDateString(); // วันที่ปัจจุบันในรูปแบบ YYYY-MM-DD
+  const [dateText, setDateText] = useState(todayStr); // เก็บวันที่นัดหมายที่เลือก
+  const [dateObj, setDateObj] = useState(new Date()); // เก็บออบเจกต์วันที่สำหรับ DateTimePicker
+  const [showDatePicker, setShowDatePicker] = useState(false); // สถานะเปิด/ปิดปฏิทินเลือกวันที่
 
-  const [timeText, setTimeText] = useState('');
-  const [availableTimeSlots, setAvailableTimeSlots] = useState([]);
-  const [bookedTimes, setBookedTimes] = useState([]);
+  const [timeText, setTimeText] = useState(''); // เก็บช่วงเวลาที่เลือกจอง
+  const [availableTimeSlots, setAvailableTimeSlots] = useState([]); // เก็บช่วงเวลาทั้งหมดที่คลินิกเปิดให้บริการ
+  const [bookedTimes, setBookedTimes] = useState([]); // เก็บช่วงเวลาที่คิวเต็มแล้ว
 
+  // ฟังก์ชันสร้างช่วงเวลาทีละ 30 นาทีตามเวลาเปิด-ปิดของคลินิก
   const generateTimeSlots = (openTimeStr, closeTimeStr) => {
-    let startHour = 9;
-    let endHour = 18;
-    if (openTimeStr) startHour = parseInt(openTimeStr.split(':')[0], 10);
-    if (closeTimeStr) endHour = parseInt(closeTimeStr.split(':')[0], 10);
+    let startHour = 9; // ชั่วโมงเปิดเริ่มต้น (ค่าสำรอง 09:00)
+    let endHour = 18; // ชั่วโมงปิดเริ่มต้น (ค่าสำรอง 18:00)
+    if (openTimeStr) startHour = parseInt(openTimeStr.split(':')[0], 10); // แปลงชั่วโมงเปิดคลินิก
+    if (closeTimeStr) endHour = parseInt(closeTimeStr.split(':')[0], 10); // แปลงชั่วโมงปิดคลินิก
 
-    const slots = [];
-    for (let h = startHour; h < endHour; h++) {
+    const slots = []; // อาเรย์เก็บตัวเลือกช่วงเวลา
+    for (let h = startHour; h < endHour; h++) { // วนลูปสร้างเวลาทีละ 30 นาที
       const hourStr = h.toString().padStart(2, '0');
-      slots.push(`${hourStr}:00`);
-      slots.push(`${hourStr}:30`);
+      slots.push(`${hourStr}:00`); // รอบต้นชั่วโมง
+      slots.push(`${hourStr}:30`); // รอบครึ่งชั่วโมง
     }
-    slots.push(`${endHour.toString().padStart(2, '0')}:00`);
-    setAvailableTimeSlots(slots);
+    slots.push(`${endHour.toString().padStart(2, '0')}:00`); // เพิ่มรอบเวลาปิดคลินิก
+    setAvailableTimeSlots(slots); // บันทึกรายการช่วงเวลาลง State
   };
 
+  // ฟังก์ชันตรวจสอบช่วงเวลาที่คิวเต็มแล้วในวันที่เลือก
   const fetchBookedSlots = async (selectedDate, clinicId) => {
     try {
-      const response = await fetch(`${API_URL}/appointments/clinic/${clinicId}/date/${selectedDate}`);
+      const response = await fetch(`${API_URL}/appointments/clinic/${clinicId}/date/${selectedDate}`); // ยิง API ขอรายการนัดหมายของวันนั้น
       if (response.ok) {
-        const data = await response.json();
-        const vetsLimit = data.totalVets || 1;
-        const timeCounts = {};
-        (data.appointments || []).forEach(a => {
+        const data = await response.json(); // แปลงผลลัพธ์เป็น JSON
+        const vetsLimit = data.totalVets || 1; // จำนวนสัตวแพทย์ที่รับเคสได้พร้อมกัน
+        const timeCounts = {}; // ตัวแปรนับจำนวนคิวในแต่ละช่วงเวลา
+        (data.appointments || []).forEach(a => { // วนลูปนับคิวที่มีการจองแล้ว
           if (a.appointment_time) {
-            const timeSlot = a.appointment_time.substring(0, 5);
+            const timeSlot = a.appointment_time.substring(0, 5); // ตัดเอาเฉพาะ HH:MM
             timeCounts[timeSlot] = (timeCounts[timeSlot] || 0) + 1;
           }
         });
 
-        const fullyBooked = [];
-        Object.keys(timeCounts).forEach(slot => {
+        const fullyBooked = []; // อาเรย์เก็บช่วงเวลาที่คิวเต็มแล้ว
+        Object.keys(timeCounts).forEach(slot => { // เช็คว่าช่วงเวลาไหนคิวครบตามจำนวนสัตวแพทย์แล้ว
           if (timeCounts[slot] >= vetsLimit) fullyBooked.push(slot);
         });
 
-        setBookedTimes(fullyBooked);
+        setBookedTimes(fullyBooked); // อัปเดตช่วงเวลาที่เต็มแล้วลง State
       } else {
-        setBookedTimes([]);
+        setBookedTimes([]); // ถ้าดึงข้อมูลไม่สำเร็จให้ล้างรายการคิวเต็ม
       }
     } catch (error) {
-      console.log("Fetch booked slots error:", error);
+      console.log("Fetch booked slots error:", error); // แสดง Error ใน Console
       setBookedTimes([]);
     }
   };
 
+  // โหลดข้อมูลคลินิกและรายชื่อสัตว์เลี้ยงของผู้ใช้เมื่อเปิดหน้านี้
   useEffect(() => {
     const fetchClinicAndPets = async () => {
       try {
-        const clinicId = initialClinic?.clinic_id || 2;
-        const clinicRes = await fetch(`${API_URL}/clinics/${clinicId}`);
+        const clinicId = initialClinic?.clinic_id || 2; // ดึงรหัสคลินิก
+        const clinicRes = await fetch(`${API_URL}/clinics/${clinicId}`); // ยิง API ขอข้อมูลล่าสุดของคลินิก
         let currentClinic = initialClinic;
         if (clinicRes.ok) {
-          currentClinic = await clinicRes.json();
-          setClinic(currentClinic);
+          currentClinic = await clinicRes.json(); // แปลงข้อมูลคลินิกเป็น JSON
+          setClinic(currentClinic); // อัปเดตข้อมูลคลินิกลง State
         }
 
-        generateTimeSlots(currentClinic?.open_time, currentClinic?.close_time);
-        fetchBookedSlots(todayStr, clinicId);
+        generateTimeSlots(currentClinic?.open_time, currentClinic?.close_time); // สร้างช่วงเวลาเปิดทำการ
+        fetchBookedSlots(todayStr, clinicId); // เช็คคิวว่างของวันนี้
 
-        const petOwnerData = await SecureStore.getItemAsync("pet_owners");
+        const petOwnerData = await SecureStore.getItemAsync("pet_owners"); // ดึงข้อมูลผู้ใช้จากเครื่อง
         if (petOwnerData) {
-          const owner = JSON.parse(petOwnerData);
-          const ownerId = owner.pet_owner_id ?? owner.pet_owners_id;
+          const owner = JSON.parse(petOwnerData); // แปลง JSON String เป็น Object
+          const ownerId = owner.pet_owner_id ?? owner.pet_owners_id; // ดึงรหัสเจ้าของสัตว์เลี้ยง
 
-          const response = await fetch(`${API_URL}/pets/owner/${ownerId}`);
+          const response = await fetch(`${API_URL}/pets/owner/${ownerId}`); // ยิง API ขอรายชื่อสัตว์เลี้ยงทั้งหมด
           if (response.ok) {
-            const myPets = await response.json();
+            const myPets = await response.json(); // แปลงผลลัพธ์เป็น JSON
             if (myPets.length > 0) {
-              const dropdownData = myPets.map(pet => ({
+              const dropdownData = myPets.map(pet => ({ // จัดรูปแบบข้อมูลสำหรับแสดงใน Modal เลือกสัตว์เลี้ยง
                 label: `${pet.pet_name} (${pet.animal_type || 'สัตว์เลี้ยง'})`,
                 value: pet.pet_id,
                 image: pet.pet_image_url || null,
               }));
-              setPetItems(dropdownData);
+              setPetItems(dropdownData); // บันทึกรายการสัตว์เลี้ยงลง State
             }
           }
         }
       } catch (error) {
-        console.log("Fetch error:", error);
-        generateTimeSlots('09:00:00', '18:00:00');
+        console.log("Fetch error:", error); // แสดง Error ใน Console
+        generateTimeSlots('09:00:00', '18:00:00'); // สร้างช่วงเวลาสำรองกรณีเกิดข้อผิดพลาด
       } finally {
-        setLoadingPets(false);
+        setLoadingPets(false); // ปิดตัวหมุนโหลดรายชื่อสัตว์เลี้ยง
       }
     };
 
-    fetchClinicAndPets();
+    fetchClinicAndPets(); // เรียกใช้งานฟังก์ชันโหลดข้อมูล
   }, [initialClinic]);
 
+  // ฟังก์ชันทำงานเมื่อผู้ใช้เลือกวันที่ใหม่จากปฏิทิน
   const onChangeDate = (event, selectedDate) => {
-    setShowDatePicker(Platform.OS === 'ios');
+    setShowDatePicker(Platform.OS === 'ios'); // ปิดปฏิทินอัตโนมัติบน Android
     if (selectedDate) {
-      setDateObj(selectedDate);
-      const formattedDate = getLocalDateString(selectedDate);
-      setDateText(formattedDate);
-      setTimeText('');
-      const clinicId = clinic?.clinic_id || 2;
-      fetchBookedSlots(formattedDate, clinicId);
+      setDateObj(selectedDate); // อัปเดตออบเจกต์วันที่
+      const formattedDate = getLocalDateString(selectedDate); // แปลงวันที่เป็น YYYY-MM-DD
+      setDateText(formattedDate); // อัปเดตข้อความวันที่ที่เลือก
+      setTimeText(''); // ล้างช่วงเวลาที่เลือกไว้เดิม
+      const clinicId = clinic?.clinic_id || 2; // ดึงรหัสคลินิก
+      fetchBookedSlots(formattedDate, clinicId); // โหลดเช็คคิวว่างของวันที่เลือกใหม่
     }
   };
 
+  // ฟังก์ชันตรวจสอบข้อมูลและส่งคำขอสร้างการนัดหมาย
   const handleBook = async () => {
-    if (!petValue || !titleValue || !dateText || !timeText) {
-      return Alert.alert('แจ้งเตือน', 'กรุณากรอกข้อมูล วันที่ และเลือกช่วงเวลาให้ครบถ้วน');
+    if (!petValue || !titleValue || !dateText || !timeText) { // เช็คว่าเลือกข้อมูลครบทุกช่องไหม
+      return Alert.alert('แจ้งเตือน', 'กรุณากรอกข้อมูล วันที่ และเลือกช่วงเวลาให้ครบถ้วน'); // แจ้งเตือนถ้ายังกรอกไม่ครบ
     }
 
-    const formattedTime = timeText.length === 5 ? `${timeText}:00` : timeText;
-    setLoading(true);
+    const formattedTime = timeText.length === 5 ? `${timeText}:00` : timeText; // เติมวินาที :00 ให้ครบ HH:MM:SS
+    setLoading(true); // เปิดตัวหมุนกำลังส่งข้อมูล
 
     try {
-      const response = await fetch(`${API_URL}/appointments`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          pet_id: petValue,
-          clinic_id: clinic?.clinic_id || 2,
-          appointment_date: dateText,
-          appointment_time: formattedTime,
-          type: 'Appointment',
-          title: titleValue,
-          detail: note,
-          status: 'pending'
+      const response = await fetch(`${API_URL}/appointments`, { // ยิง API สร้างการนัดหมายใหม่
+        method: 'POST', // ใช้เมธอด POST
+        headers: { 'Content-Type': 'application/json' }, // ระบุประเภทข้อมูล JSON
+        body: JSON.stringify({ // แนบข้อมูลการนัดหมายทั้งหมด
+          pet_id: petValue, // รหัสสัตว์เลี้ยง
+          clinic_id: clinic?.clinic_id || 2, // รหัสคลินิก
+          appointment_date: dateText, // วันที่นัดหมาย
+          appointment_time: formattedTime, // เวลานัดหมาย
+          type: 'Appointment', // ประเภทการนัดหมายผ่านแอป
+          title: titleValue, // หัวข้อบริการที่เลือก
+          detail: note, // รายละเอียดอาการเพิ่มเติม
+          status: 'pending' // ตั้งสถานะเริ่มต้นเป็นรอยืนยัน
         })
       });
 
-      if (response.ok) {
+      if (response.ok) { // ถ้าส่งคำขอสำเร็จ
         Alert.alert('สำเร็จ', 'ส่งคำขอสร้างการนัดหมายเรียบร้อยแล้ว', [
-          { text: 'ตกลง', onPress: () => navigation.goBack() }
+          { text: 'ตกลง', onPress: () => navigation.goBack() } // กลับไปยังหน้าก่อนหน้า
         ]);
       } else {
-        const result = await response.json();
+        const result = await response.json(); // อ่านข้อความผิดพลาดจากเซิร์ฟเวอร์
         Alert.alert('เกิดข้อผิดพลาด', result.message || 'ไม่สามารถสร้างการนัดหมายได้');
       }
     } catch (error) {
-      Alert.alert('Error', `ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้`);
+      Alert.alert('Error', `ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้`); // แจ้งเตือนกรณีเชื่อมต่อไม่ได้
     } finally {
-      setLoading(false);
+      setLoading(false); // ปิดตัวหมุนกำลังโหลด
     }
   };
 
-  const selectedPet = petItems.find(i => i.value === petValue);
-  const selectedTitleLabel = titleItems.find(i => i.value === titleValue)?.label;
+  const selectedPet = petItems.find(i => i.value === petValue); // ค้นหาข้อมูลสัตว์เลี้ยงที่กำลังถูกเลือก
+  const selectedTitleLabel = titleItems.find(i => i.value === titleValue)?.label; // ค้นหาชื่อหัวข้อบริการที่กำลังถูกเลือก
 
+  // ส่วนของ UI
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       {/* Header */}
@@ -238,7 +271,7 @@ export default function BookAppointment({ navigation, route }) {
       </View>
 
       <ScrollView contentContainerStyle={styles.formContainer} showsVerticalScrollIndicator={false}>
-
+        {/* ส่วนเลือกสัตว์เลี้ยง */}
         <Text style={styles.label}>เลือกสัตว์เลี้ยง</Text>
         {loadingPets ? (
           <ActivityIndicator color="#2C4A6F" style={{ marginVertical: 15 }} />
@@ -256,6 +289,7 @@ export default function BookAppointment({ navigation, route }) {
           </TouchableOpacity>
         )}
 
+        {/* ส่วนเลือกหัวข้อนัดหมาย */}
         <Text style={styles.label}>หัวข้อนัดหมาย</Text>
         <TouchableOpacity style={styles.pickerWrapper} onPress={() => setTitleModalVisible(true)} activeOpacity={0.8}>
           <Feather name="list" size={18} color="#2C4A6F" style={styles.leftIcon} />
@@ -265,15 +299,17 @@ export default function BookAppointment({ navigation, route }) {
           <Feather name="chevron-down" size={18} color="#94A3B8" />
         </TouchableOpacity>
 
+        {/* ส่วนเลือกวันที่นัดหมาย */}
         <Text style={styles.label}>วันที่นัดหมาย</Text>
         <TouchableOpacity style={styles.pickerWrapper} onPress={() => setShowDatePicker(true)} activeOpacity={0.8}>
           <Feather name="calendar" size={18} color="#2C4A6F" style={styles.leftIcon} />
           <Text style={dateText ? styles.pickerTextValue : styles.pickerTextPlaceholder}>
-            {dateText ? `วันที่เลือก: ${dateText}` : "แตะเพื่อเลือกวันที่นัดหมาย"}
+            {dateText ? `วันที่เลือก: ${formatThaiDate(dateText)}` : "แตะเพื่อเลือกวันที่นัดหมาย"}
           </Text>
           <Feather name="chevron-down" size={18} color="#94A3B8" />
         </TouchableOpacity>
 
+        {/* ตัวเลือกปฏิทิน (DateTimePicker) */}
         {showDatePicker && (
           <DateTimePicker
             value={dateObj}
@@ -284,11 +320,12 @@ export default function BookAppointment({ navigation, route }) {
           />
         )}
 
+        {/* ส่วนเลือกช่วงเวลานัดหมาย */}
         <Text style={styles.label}>ช่วงเวลาที่ต้องการ (เวลาทำการคลินิก)</Text>
         <View style={styles.timeSlotsContainer}>
           {availableTimeSlots.map((slot) => {
-            const isSelected = timeText === slot;
-            const isBooked = bookedTimes.includes(slot);
+            const isSelected = timeText === slot; // เช็คว่าช่วงเวลานี้ถูกเลือกอยู่ไหม
+            const isBooked = bookedTimes.includes(slot); // เช็คว่าช่วงเวลานี้คิวเต็มแล้วหรือยัง
 
             return (
               <TouchableOpacity
@@ -320,6 +357,7 @@ export default function BookAppointment({ navigation, route }) {
           })}
         </View>
 
+        {/* ช่องกรอกรายละเอียดอาการเพิ่มเติม */}
         <Text style={styles.label}>รายละเอียดอาการเพิ่มเติม</Text>
         <View style={styles.textAreaWrapper}>
           <TextInput
@@ -421,6 +459,7 @@ export default function BookAppointment({ navigation, route }) {
         </View>
       </Modal>
 
+      {/* แถบปุ่มยืนยันการนัดหมายด้านล่าง */}
       <View style={styles.bottomBar}>
         <TouchableOpacity style={styles.confirmButton} onPress={handleBook} disabled={loading} activeOpacity={0.85}>
           {loading ? <ActivityIndicator color="#FFF" /> : <Text style={styles.confirmButtonText}>ยืนยันการนัดหมาย</Text>}
@@ -430,61 +469,62 @@ export default function BookAppointment({ navigation, route }) {
   );
 }
 
+// ส่วนกำหนดสไตล์
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F4F8FB' },
-  header: { backgroundColor: '#20435C', paddingHorizontal: 16, paddingVertical: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  backButton: { padding: 4 },
-  headerTitle: { color: '#FFF', fontSize: 18, fontWeight: 'bold' },
+  container: { flex: 1, backgroundColor: '#F4F8FB' }, // พื้นหลังหลัก
+  header: { backgroundColor: '#20435C', paddingHorizontal: 16, paddingVertical: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, // แถบส่วนหัว
+  backButton: { padding: 4 }, // พื้นที่กดปุ่มย้อนกลับ
+  headerTitle: { color: '#FFF', fontSize: 18, fontWeight: 'bold' }, // ตัวอักษรหัวข้อ
 
-  clinicBar: { backgroundColor: '#FFFFFF', padding: 14, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#E2EBF2' },
-  clinicAvatar: { width: 40, height: 40, borderRadius: 20, marginRight: 12, borderWidth: 1, borderColor: '#96B9D7' },
-  clinicPlaceholder: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#EBF3FA', justifyContent: 'center', alignItems: 'center', marginRight: 12 },
-  clinicInfoContainer: { flex: 1 },
-  clinicName: { color: '#1E3A5F', fontSize: 15, fontWeight: 'bold' },
-  clinicTimeRow: { flexDirection: 'row', alignItems: 'center', marginTop: 2 },
-  clinicTimeSub: { color: '#64748B', fontSize: 12 },
+  clinicBar: { backgroundColor: '#FFFFFF', padding: 14, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#E2EBF2' }, // แถบข้อมูลคลินิกด้านบน
+  clinicAvatar: { width: 40, height: 40, borderRadius: 20, marginRight: 12, borderWidth: 1, borderColor: '#96B9D7' }, // รูปโปรไฟล์คลินิก
+  clinicPlaceholder: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#EBF3FA', justifyContent: 'center', alignItems: 'center', marginRight: 12 }, // ไอคอนแทนรูปคลินิก
+  clinicInfoContainer: { flex: 1 }, // กล่องชื่อและเวลาทำการคลินิก
+  clinicName: { color: '#1E3A5F', fontSize: 15, fontWeight: 'bold' }, // ชื่อคลินิก
+  clinicTimeRow: { flexDirection: 'row', alignItems: 'center', marginTop: 2 }, // แถวเวลาทำการ
+  clinicTimeSub: { color: '#64748B', fontSize: 12 }, // ข้อความเวลาทำการ
 
-  formContainer: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 24 },
-  label: { fontSize: 13, fontWeight: 'bold', color: '#1E3A5F', marginBottom: 6, marginTop: 12 },
+  formContainer: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 24 }, // ระยะห่างรอบฟอร์ม
+  label: { fontSize: 13, fontWeight: 'bold', color: '#1E3A5F', marginBottom: 6, marginTop: 12 }, // หัวข้อช่องกรอก
 
-  pickerWrapper: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 10, paddingHorizontal: 14, backgroundColor: '#FFF', height: 48 },
-  pickerTextPlaceholder: { flex: 1, color: '#94A3B8', fontSize: 14, marginLeft: 6 },
-  pickerTextValue: { flex: 1, color: '#1E293B', fontWeight: 'bold', fontSize: 14, marginLeft: 6 },
-  leftIcon: { marginRight: 4 },
-  selectedPetAvatar: { width: 26, height: 26, borderRadius: 13, marginRight: 6 },
+  pickerWrapper: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 10, paddingHorizontal: 14, backgroundColor: '#FFF', height: 48 }, // ปุ่มกดเปิดตัวเลือก
+  pickerTextPlaceholder: { flex: 1, color: '#94A3B8', fontSize: 14, marginLeft: 6 }, // ข้อความตัวอย่างตอนยังไม่เลือก
+  pickerTextValue: { flex: 1, color: '#1E293B', fontWeight: 'bold', fontSize: 14, marginLeft: 6 }, // ข้อความค่าที่เลือกแล้ว
+  leftIcon: { marginRight: 4 }, // ไอคอนด้านซ้ายของตัวเลือก
+  selectedPetAvatar: { width: 26, height: 26, borderRadius: 13, marginRight: 6 }, // รูปสัตว์เลี้ยงที่เลือก
 
-  timeSlotsContainer: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
-  timeSlotChip: { width: '31%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 10, borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, backgroundColor: '#FFF', marginBottom: 8 },
-  timeSlotChipSelected: { backgroundColor: '#2C4A6F', borderColor: '#2C4A6F' },
-  timeSlotChipDisabled: { backgroundColor: '#F1F5F9', borderColor: '#E2E8F0' },
-  timeSlotText: { fontSize: 12, color: '#2C4A6F', fontWeight: '600' },
-  timeSlotTextSelected: { color: '#FFF' },
-  timeSlotTextDisabled: { color: '#94A3B8' },
+  timeSlotsContainer: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' }, // ตารางจัดเรียงปุ่มช่วงเวลา
+  timeSlotChip: { width: '31%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 10, borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, backgroundColor: '#FFF', marginBottom: 8 }, // ปุ่มช่วงเวลาปกติ
+  timeSlotChipSelected: { backgroundColor: '#2C4A6F', borderColor: '#2C4A6F' }, // ปุ่มช่วงเวลาตอนถูกเลือก
+  timeSlotChipDisabled: { backgroundColor: '#F1F5F9', borderColor: '#E2E8F0' }, // ปุ่มช่วงเวลาตอนคิวเต็ม
+  timeSlotText: { fontSize: 12, color: '#2C4A6F', fontWeight: '600' }, // ตัวอักษรเวลาปกติ
+  timeSlotTextSelected: { color: '#FFF' }, // ตัวอักษรเวลาตอนถูกเลือก
+  timeSlotTextDisabled: { color: '#94A3B8' }, // ตัวอักษรเวลาตอนคิวเต็ม
 
-  textAreaWrapper: { borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 10, paddingHorizontal: 12, backgroundColor: '#FFF' },
-  textArea: { height: 90, textAlignVertical: 'top', paddingTop: 10, fontSize: 14, color: '#1E293B' },
+  textAreaWrapper: { borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 10, paddingHorizontal: 12, backgroundColor: '#FFF' }, // กรอบช่องกรอกหมายเหตุ
+  textArea: { height: 90, textAlignVertical: 'top', paddingTop: 10, fontSize: 14, color: '#1E293B' }, // ช่องกรอกหมายเหตุหลายบรรทัด
 
-  noticeCard: { backgroundColor: '#F0F9FF', borderWidth: 1, borderColor: '#BAE6FD', borderRadius: 12, padding: 12, marginTop: 16 },
-  noticeHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 6 },
-  noticeTitle: { fontSize: 13, fontWeight: 'bold', color: '#0369A1' },
-  noticeText: { fontSize: 12, color: '#0C4A6E', lineHeight: 18 },
-  boldText: { fontWeight: 'bold' },
+  noticeCard: { backgroundColor: '#F0F9FF', borderWidth: 1, borderColor: '#BAE6FD', borderRadius: 12, padding: 12, marginTop: 16 }, // การ์ดคำแนะนำ
+  noticeHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 6 }, // แถวหัวข้อคำแนะนำ
+  noticeTitle: { fontSize: 13, fontWeight: 'bold', color: '#0369A1' }, // หัวข้อคำแนะนำ
+  noticeText: { fontSize: 12, color: '#0C4A6E', lineHeight: 18 }, // เนื้อหาคำแนะนำ
+  boldText: { fontWeight: 'bold' }, // ตัวอักษรเน้นตัวหนา
 
-  footerText: { fontSize: 12, color: '#64748B', marginTop: 14, textAlign: 'center' },
+  footerText: { fontSize: 12, color: '#64748B', marginTop: 14, textAlign: 'center' }, // ข้อความหมายเหตุด้านล่าง
 
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.4)', justifyContent: 'center', alignItems: 'center', padding: 20 },
-  modalContainer: { backgroundColor: '#FFF', borderRadius: 16, width: '100%', maxHeight: '70%', paddingVertical: 14, paddingHorizontal: 12 },
-  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 10, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' },
-  modalTitleText: { fontSize: 15, fontWeight: 'bold', color: '#1E3A5F' },
-  modalItem: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 12, paddingHorizontal: 10, borderBottomWidth: 1, borderBottomColor: '#F8FAFC' },
-  modalItemSelected: { backgroundColor: '#EBF3FA', borderRadius: 8 },
-  petItemRow: { flexDirection: 'row', alignItems: 'center' },
-  modalPetAvatar: { width: 32, height: 32, borderRadius: 16, marginRight: 10 },
-  modalPetPlaceholder: { width: 32, height: 32, borderRadius: 16, backgroundColor: '#EBF3FA', justifyContent: 'center', alignItems: 'center', marginRight: 10 },
-  modalItemText: { fontSize: 13, color: '#333' },
-  modalItemTextSelected: { color: '#2C4A6F', fontWeight: 'bold' },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.4)', justifyContent: 'center', alignItems: 'center', padding: 20 }, // พื้นหลังมืดของ Modal
+  modalContainer: { backgroundColor: '#FFF', borderRadius: 16, width: '100%', maxHeight: '70%', paddingVertical: 14, paddingHorizontal: 12 }, // กล่องเนื้อหา Modal
+  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 10, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' }, // ส่วนหัว Modal
+  modalTitleText: { fontSize: 15, fontWeight: 'bold', color: '#1E3A5F' }, // หัวข้อ Modal
+  modalItem: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 12, paddingHorizontal: 10, borderBottomWidth: 1, borderBottomColor: '#F8FAFC' }, // รายการตัวเลือกใน Modal
+  modalItemSelected: { backgroundColor: '#EBF3FA', borderRadius: 8 }, // สีพื้นหลังรายการที่ถูกเลือก
+  petItemRow: { flexDirection: 'row', alignItems: 'center' }, // แถวรูปและชื่อสัตว์เลี้ยงใน Modal
+  modalPetAvatar: { width: 32, height: 32, borderRadius: 16, marginRight: 10 }, // รูปสัตว์เลี้ยงใน Modal
+  modalPetPlaceholder: { width: 32, height: 32, borderRadius: 16, backgroundColor: '#EBF3FA', justifyContent: 'center', alignItems: 'center', marginRight: 10 }, // ไอคอนแทนรูปสัตว์เลี้ยงใน Modal
+  modalItemText: { fontSize: 13, color: '#333' }, // ตัวอักษรรายการใน Modal
+  modalItemTextSelected: { color: '#2C4A6F', fontWeight: 'bold' }, // ตัวอักษรรายการที่ถูกเลือก
 
-  bottomBar: { paddingHorizontal: 16, paddingVertical: 12, backgroundColor: '#FFF', borderTopWidth: 1, borderTopColor: '#E2EBF2' },
-  confirmButton: { backgroundColor: '#2C4A6F', height: 48, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
-  confirmButtonText: { color: '#FFF', fontSize: 15, fontWeight: 'bold' }
+  bottomBar: { paddingHorizontal: 16, paddingVertical: 12, backgroundColor: '#FFF', borderTopWidth: 1, borderTopColor: '#E2EBF2' }, // แถบปุ่มด้านล่างสุด
+  confirmButton: { backgroundColor: '#2C4A6F', height: 48, borderRadius: 12, justifyContent: 'center', alignItems: 'center' }, // ปุ่มยืนยันการนัดหมาย
+  confirmButtonText: { color: '#FFF', fontSize: 15, fontWeight: 'bold' } // ตัวอักษรปุ่มยืนยัน
 });

@@ -6,34 +6,37 @@ import * as SecureStore from 'expo-secure-store';
 import * as ImagePicker from 'expo-image-picker';
 import { API_URL } from '../../config';
 
+// Component หลักของหน้าแก้ไขโปรไฟล์เจ้าของสัตว์เลี้ยง
 export default function EditProfile({ navigation }) {
-    const [isLoading, setIsLoading] = useState(false);
-    const [userEmail, setUserEmail] = useState('');
-    const [formData, setFormData] = useState({
-        id: '',
-        username: '',
-        first_name: '',
-        last_name: '',
-        gender: '',
-        phone: '',
-        address_line: '',
-        subdistrict: '',
-        district: '',
-        province: '',
-        postal_code: '',
-        profile_image_url: '',
-        profile_image_public_id: ''
+    // State เก็บข้อมูลในหน้าจอ
+    const [isLoading, setIsLoading] = useState(false); // สถานะกำลังบันทึกข้อมูล
+    const [userEmail, setUserEmail] = useState(''); // เก็บอีเมลบัญชีผู้ใช้
+    const [formData, setFormData] = useState({ // เก็บข้อมูลฟอร์มโปรไฟล์ทั้งหมด
+        id: '', // รหัสเจ้าของสัตว์เลี้ยง
+        username: '', // ชื่อผู้ใช้
+        first_name: '', // ชื่อจริง
+        last_name: '', // นามสกุล
+        gender: '', // เพศ
+        phone: '', // เบอร์โทรศัพท์
+        address_line: '', // บ้านเลขที่/ถนน
+        subdistrict: '', // ตำบล/แขวง
+        district: '', // อำเภอ/เขต
+        province: '', // จังหวัด
+        postal_code: '', // รหัสไปรษณีย์
+        profile_image_url: '', // ลิงก์รูปโปรไฟล์
+        profile_image_public_id: '' // รหัสอ้างอิงรูปบน Cloudinary
     });
-    const [imageBase64, setImageBase64] = useState(null);
+    const [imageBase64, setImageBase64] = useState(null); // เก็บข้อมูลรูปภาพแบบ Base64 กรณีมีการเปลี่ยนรูปใหม่
 
+    // โหลดข้อมูลโปรไฟล์เดิมจากเครื่องเมื่อเปิดหน้านี้
     useEffect(() => {
         const loadData = async () => {
-            const userStr = await SecureStore.getItemAsync("user");
-            const profileStr = await SecureStore.getItemAsync("pet_owners");
+            const userStr = await SecureStore.getItemAsync("user"); // ดึงข้อมูลบัญชีผู้ใช้
+            const profileStr = await SecureStore.getItemAsync("pet_owners"); // ดึงข้อมูลโปรไฟล์เจ้าของสัตว์เลี้ยง
 
-            if (userStr) setUserEmail(JSON.parse(userStr).email);
+            if (userStr) setUserEmail(JSON.parse(userStr).email); // ตั้งค่าอีเมล
 
-            if (profileStr) {
+            if (profileStr) { // นำข้อมูลโปรไฟล์เดิมมาใส่ในฟอร์ม
                 const profile = JSON.parse(profileStr);
                 setFormData({
                     id: profile.pet_owner_id,
@@ -52,27 +55,29 @@ export default function EditProfile({ navigation }) {
                 });
             }
         };
-        loadData();
+        loadData(); // เรียกใช้งานฟังก์ชันโหลดข้อมูล
     }, []);
 
+    // ฟังก์ชันเลือกรูปโปรไฟล์ใหม่จากคลังภาพในเครื่อง
     const pickImage = async () => {
         let result = await ImagePicker.launchImageLibraryAsync({
-            mediaTypes: ['images'],
-            allowsEditing: true,
-            aspect: [1, 1],
-            quality: 0.8,
-            base64: true,
+            mediaTypes: ['images'], // เลือกเฉพาะไฟล์รูปภาพ
+            allowsEditing: true, // เปิดให้ครอปตัดรูปได้
+            aspect: [1, 1], // สัดส่วนสี่เหลี่ยมจัตุรัส
+            quality: 0.8, // คุณภาพรูปภาพ 80%
+            base64: true, // ขอข้อมูล Base64 สำหรับอัปโหลด
         });
 
-        if (!result.canceled) {
-            setFormData({ ...formData, profile_image_url: result.assets[0].uri });
-            setImageBase64(result.assets[0].base64);
+        if (!result.canceled) { // ถ้าเลือกรูปสำเร็จ
+            setFormData({ ...formData, profile_image_url: result.assets[0].uri }); // แสดงตัวอย่างรูปใหม่ทันที
+            setImageBase64(result.assets[0].base64); // เก็บ Base64 ไว้เตรียมอัปโหลด
         }
     };
 
+    // ฟังก์ชันอัปโหลดรูปภาพขึ้น Cloudinary
     const uploadToCloudinary = async (base64) => {
         try {
-            const dataUrl = `data:image/jpeg;base64,${base64}`;
+            const dataUrl = `data:image/jpeg;base64,${base64}`; // แปลงเป็น Data URL
             const response = await fetch('https://api.cloudinary.com/v1_1/dedkhhsja/image/upload/', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -83,31 +88,32 @@ export default function EditProfile({ navigation }) {
                 }),
             });
             const result = await response.json();
-            return result.secure_url ? { url: result.secure_url, publicId: result.public_id } : null;
+            return result.secure_url ? { url: result.secure_url, publicId: result.public_id } : null; // คืนค่า URL และ Public ID
         } catch (error) {
             return null;
         }
     };
 
+    // ฟังก์ชันตรวจสอบและบันทึกข้อมูลโปรไฟล์ที่แก้ไข
     const handleSave = async () => {
-        if (!formData.first_name || !formData.last_name) {
+        if (!formData.first_name || !formData.last_name) { // เช็คว่ากรอกชื่อและนามสกุลครบไหม
             return Alert.alert('แจ้งเตือน', 'กรุณากรอกชื่อและนามสกุล');
         }
 
-        setIsLoading(true);
+        setIsLoading(true); // เปิดตัวหมุนกำลังบันทึก
         try {
-            let finalUrl = formData.profile_image_url;
+            let finalUrl = formData.profile_image_url; // ใช้ URL รูปเดิมเป็นค่าเริ่มต้น
             let finalPublicId = formData.profile_image_public_id;
 
-            if (imageBase64) {
+            if (imageBase64) { // ถ้ามีการเลือกรูปใหม่ ให้อัปโหลดขึ้น Cloudinary ก่อน
                 const cloudRes = await uploadToCloudinary(imageBase64);
                 if (cloudRes) {
-                    finalUrl = cloudRes.url;
+                    finalUrl = cloudRes.url; // อัปเดตเป็น URL รูปใหม่
                     finalPublicId = cloudRes.publicId;
                 }
             }
 
-            const payload = {
+            const payload = { // เตรียมข้อมูลสำหรับส่งอัปเดตไปยังเซิร์ฟเวอร์
                 username: formData.username,
                 first_name: formData.first_name,
                 last_name: formData.last_name,
@@ -123,15 +129,15 @@ export default function EditProfile({ navigation }) {
             };
 
             const response = await fetch(`${API_URL}/profile/petowner/${formData.id}`, {
-                method: 'PUT',
+                method: 'PUT', // ยิง API อัปเดตโปรไฟล์
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify(payload),
             });
 
             const result = await response.json();
 
-            if (response.ok) {
-                await SecureStore.setItemAsync("pet_owners", JSON.stringify(result.profile));
+            if (response.ok) { // ถ้าบันทึกสำเร็จ
+                await SecureStore.setItemAsync("pet_owners", JSON.stringify(result.profile)); // อัปเดตข้อมูลใหม่ลงเครื่อง
                 Alert.alert('สำเร็จ', 'อัปเดตโปรไฟล์เรียบร้อยแล้ว', [{ text: 'ตกลง', onPress: () => navigation.goBack() }]);
             } else {
                 Alert.alert('เกิดข้อผิดพลาด', result.message || 'ไม่สามารถอัปเดตข้อมูลได้');
@@ -139,12 +145,14 @@ export default function EditProfile({ navigation }) {
         } catch (error) {
             Alert.alert('เกิดข้อผิดพลาด', 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้');
         } finally {
-            setIsLoading(false);
+            setIsLoading(false); // ปิดตัวหมุนกำลังบันทึก
         }
     };
 
+    // ส่วนของ UI
     return (
         <SafeAreaView style={styles.container} edges={['top']}>
+            {/* แถบ Header ด้านบน */}
             <View style={styles.header}>
                 <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} activeOpacity={0.7}>
                     <Feather name="arrow-left" size={24} color="#FFF" />
@@ -155,7 +163,6 @@ export default function EditProfile({ navigation }) {
 
             <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
                 <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-
                     <View style={styles.card}>
                         {/* Avatar */}
                         <View style={styles.avatarWrapper}>
@@ -171,6 +178,7 @@ export default function EditProfile({ navigation }) {
                             </TouchableOpacity>
                         </View>
 
+                        {/* แสดงชื่อ-นามสกุล และอีเมล */}
                         <Text style={styles.nameHeader}>
                             {formData.first_name || formData.last_name ? `${formData.first_name} ${formData.last_name}` : 'ระบุชื่อ-นามสกุล'}
                         </Text>
@@ -217,6 +225,7 @@ export default function EditProfile({ navigation }) {
                                 placeholderTextColor="#94A3B8"
                             />
 
+                            {/* ตัวเลือกเพศ */}
                             <Text style={styles.label}>เพศ</Text>
                             <View style={styles.genderRow}>
                                 {[
@@ -225,7 +234,7 @@ export default function EditProfile({ navigation }) {
                                     { key: 'other', label: 'อื่นๆ' },
                                     { key: 'prefer_not_to_say', label: 'ไม่ระบุ' }
                                 ].map((item) => {
-                                    const isActive = formData.gender === item.key;
+                                    const isActive = formData.gender === item.key; // เช็คว่าตัวเลือกเพศนี้ถูกเลือกอยู่ไหม
                                     return (
                                         <TouchableOpacity
                                             key={item.key}
@@ -256,6 +265,7 @@ export default function EditProfile({ navigation }) {
                                 placeholderTextColor="#94A3B8"
                             />
 
+                            {/* แถวตำบล และ อำเภอ */}
                             <View style={styles.rowTwoCol}>
                                 <View style={{ flex: 1, marginRight: 6 }}>
                                     <Text style={styles.label}>ตำบล / แขวง</Text>
@@ -280,6 +290,7 @@ export default function EditProfile({ navigation }) {
                                 </View>
                             </View>
 
+                            {/* แถวจังหวัด และ รหัสไปรษณีย์ */}
                             <View style={styles.rowTwoCol}>
                                 <View style={{ flex: 1, marginRight: 6 }}>
                                     <Text style={styles.label}>จังหวัด</Text>
@@ -314,7 +325,6 @@ export default function EditProfile({ navigation }) {
                         <TouchableOpacity style={styles.cancelBtn} onPress={() => navigation.goBack()} disabled={isLoading} activeOpacity={0.85}>
                             <Text style={styles.cancelBtnText}>ยกเลิก</Text>
                         </TouchableOpacity>
-
                     </View>
                 </ScrollView>
             </KeyboardAvoidingView>
@@ -322,106 +332,107 @@ export default function EditProfile({ navigation }) {
     );
 }
 
+// ส่วนกำหนดสไตล์
 const styles = StyleSheet.create({
-    container: { flex: 1, backgroundColor: '#F4F8FB' },
+    container: { flex: 1, backgroundColor: '#F4F8FB' }, // พื้นหลังหลัก
     header: {
-        backgroundColor: '#20435C',
-        paddingHorizontal: 16,
-        paddingVertical: 14,
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
+        backgroundColor: '#20435C', // สีแถบส่วนหัว
+        paddingHorizontal: 16, // ระยะห่างซ้ายขวา
+        paddingVertical: 14, // ระยะห่างบนล่าง
+        flexDirection: 'row', // จัดเรียงแนวนอน
+        alignItems: 'center', // จัดกึ่งกลางแนวตั้ง
+        justifyContent: 'space-between', // กระจายซ้าย-กลาง-ขวา
     },
-    headerTitle: { fontSize: 18, fontWeight: 'bold', color: '#FFF' },
-    backBtn: { padding: 4 },
-    scrollContent: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 40 },
+    headerTitle: { fontSize: 18, fontWeight: 'bold', color: '#FFF' }, // ตัวอักษรหัวข้อ
+    backBtn: { padding: 4 }, // พื้นที่กดปุ่มย้อนกลับ
+    scrollContent: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 40 }, // ขอบรอบเนื้อหา ScrollView
 
     card: {
-        backgroundColor: '#FFF',
-        borderRadius: 16,
-        padding: 20,
-        alignItems: 'center',
-        borderWidth: 1,
-        borderColor: '#E2EBF2',
+        backgroundColor: '#FFF', // พื้นหลังการ์ดสีขาว
+        borderRadius: 16, // มุมโค้ง
+        padding: 20, // ระยะห่างภายใน
+        alignItems: 'center', // จัดเนื้อหากึ่งกลางแนวนอน
+        borderWidth: 1, // ความหนาขอบ
+        borderColor: '#E2EBF2', // สีขอบ
     },
-    avatarWrapper: { position: 'relative', marginBottom: 12 },
+    avatarWrapper: { position: 'relative', marginBottom: 12 }, // กล่องอ้างอิงปุ่มกล้องบนรูปโปรไฟล์
     avatarContainer: {
-        width: 90,
-        height: 90,
-        borderRadius: 45,
-        borderWidth: 3,
-        borderColor: '#96B9D7',
-        justifyContent: 'center',
-        alignItems: 'center',
-        backgroundColor: '#F0F5FA',
-        overflow: 'hidden',
+        width: 90, // ความกว้างกรอบรูป
+        height: 90, // ความสูงกรอบรูป
+        borderRadius: 45, // มุมโค้งวงกลม
+        borderWidth: 3, // ความหนาขอบ
+        borderColor: '#96B9D7', // สีขอบฟ้า
+        justifyContent: 'center', // จัดกึ่งกลางแนวตั้ง
+        alignItems: 'center', // จัดกึ่งกลางแนวนอน
+        backgroundColor: '#F0F5FA', // พื้นหลังตอนไม่มีรูป
+        overflow: 'hidden', // ตัดส่วนเกินรูปภาพ
     },
-    avatarImage: { width: '100%', height: '100%' },
+    avatarImage: { width: '100%', height: '100%' }, // รูปโปรไฟล์เต็มกรอบ
     editIconBadge: {
-        position: 'absolute',
-        right: 0,
-        bottom: 0,
-        backgroundColor: '#2C4A6F',
-        width: 28,
-        height: 28,
-        borderRadius: 14,
-        justifyContent: 'center',
-        alignItems: 'center',
-        borderWidth: 2,
+        position: 'absolute', // วางซ้อนมุมขวาล่าง
+        right: 0, // ชิดขวา
+        bottom: 0, // ชิดล่าง
+        backgroundColor: '#2C4A6F', // พื้นหลังสีน้ำเงินเข้ม
+        width: 28, // ความกว้างปุ่ม
+        height: 28, // ความสูงปุ่ม
+        borderRadius: 14, // มุมโค้งวงกลม
+        justifyContent: 'center', // จัดกึ่งกลางแนวตั้ง
+        alignItems: 'center', // จัดกึ่งกลางแนวนอน
+        borderWidth: 2, // ขอบสีขาว
         borderColor: '#FFF',
     },
-    nameHeader: { fontSize: 18, fontWeight: 'bold', color: '#1E3A5F' },
-    emailHeader: { fontSize: 13, color: '#64748B', marginBottom: 16 },
+    nameHeader: { fontSize: 18, fontWeight: 'bold', color: '#1E3A5F' }, // ชื่อ-นามสกุลใต้รูป
+    emailHeader: { fontSize: 13, color: '#64748B', marginBottom: 16 }, // อีเมลใต้ชื่อ
 
-    formSection: { width: '100%', marginBottom: 16 },
-    sectionTitle: { fontSize: 14, fontWeight: 'bold', color: '#1E3A5F', marginBottom: 6, borderBottomWidth: 1, borderBottomColor: '#F1F5F9', paddingBottom: 6 },
-    label: { fontSize: 13, fontWeight: 'bold', color: '#1E3A5F', marginBottom: 6, marginTop: 10 },
+    formSection: { width: '100%', marginBottom: 16 }, // หมวดหมู่ช่องกรอกข้อมูล
+    sectionTitle: { fontSize: 14, fontWeight: 'bold', color: '#1E3A5F', marginBottom: 6, borderBottomWidth: 1, borderBottomColor: '#F1F5F9', paddingBottom: 6 }, // หัวข้อหมวดหมู่
+    label: { fontSize: 13, fontWeight: 'bold', color: '#1E3A5F', marginBottom: 6, marginTop: 10 }, // ป้ายชื่อช่องกรอก
     input: {
-        width: '100%',
-        height: 46,
-        borderWidth: 1,
-        borderColor: '#E2E8F0',
-        borderRadius: 10,
-        paddingHorizontal: 14,
-        fontSize: 14,
-        color: '#1E293B',
-        backgroundColor: '#F8FAFC',
+        width: '100%', // ความกว้างเต็มพื้นที่
+        height: 46, // ความสูงช่องกรอก
+        borderWidth: 1, // ความหนาขอบ
+        borderColor: '#E2E8F0', // สีขอบ
+        borderRadius: 10, // มุมโค้ง
+        paddingHorizontal: 14, // ระยะห่างซ้ายขวาภายใน
+        fontSize: 14, // ขนาดตัวอักษร
+        color: '#1E293B', // สีตัวอักษร
+        backgroundColor: '#F8FAFC', // สีพื้นหลังช่องกรอก
     },
-    rowTwoCol: { flexDirection: 'row', justifyContent: 'space-between' },
+    rowTwoCol: { flexDirection: 'row', justifyContent: 'space-between' }, // แถวแบ่ง 2 คอลัมน์ซ้ายขวา
 
-    genderRow: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', marginTop: 4 },
+    genderRow: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', marginTop: 4 }, // แถวปุ่มเลือกเพศ
     genderBtn: {
-        width: '23%',
-        height: 40,
-        borderWidth: 1,
-        borderColor: '#E2E8F0',
-        borderRadius: 8,
-        justifyContent: 'center',
-        alignItems: 'center',
-        backgroundColor: '#F8FAFC',
+        width: '23%', // ความกว้างปุ่มละ 23%
+        height: 40, // ความสูงปุ่ม
+        borderWidth: 1, // ความหนาขอบ
+        borderColor: '#E2E8F0', // สีขอบ
+        borderRadius: 8, // มุมโค้ง
+        justifyContent: 'center', // จัดกึ่งกลางแนวตั้ง
+        alignItems: 'center', // จัดกึ่งกลางแนวนอน
+        backgroundColor: '#F8FAFC', // พื้นหลังปกติ
     },
-    genderBtnActive: { backgroundColor: '#2C4A6F', borderColor: '#2C4A6F' },
-    genderText: { fontSize: 12, color: '#64748B', fontWeight: '500' },
-    genderTextActive: { color: '#FFF', fontWeight: 'bold' },
+    genderBtnActive: { backgroundColor: '#2C4A6F', borderColor: '#2C4A6F' }, // สีปุ่มตอนถูกเลือก
+    genderText: { fontSize: 12, color: '#64748B', fontWeight: '500' }, // ตัวอักษรปุ่มปกติ
+    genderTextActive: { color: '#FFF', fontWeight: 'bold' }, // ตัวอักษรปุ่มตอนถูกเลือก
 
     saveBtn: {
-        width: '100%',
-        height: 48,
-        backgroundColor: '#2C4A6F',
-        borderRadius: 12,
-        justifyContent: 'center',
-        alignItems: 'center',
-        marginBottom: 10,
-        marginTop: 10,
+        width: '100%', // ความกว้างเต็มพื้นที่
+        height: 48, // ความสูงปุ่ม
+        backgroundColor: '#2C4A6F', // สีปุ่มบันทึก
+        borderRadius: 12, // มุมโค้ง
+        justifyContent: 'center', // จัดกึ่งกลางแนวตั้ง
+        alignItems: 'center', // จัดกึ่งกลางแนวนอน
+        marginBottom: 10, // ระยะห่างด้านล่าง
+        marginTop: 10, // ระยะห่างด้านบน
     },
-    saveBtnText: { color: '#FFF', fontSize: 15, fontWeight: 'bold' },
+    saveBtnText: { color: '#FFF', fontSize: 15, fontWeight: 'bold' }, // ตัวอักษรปุ่มบันทึก
     cancelBtn: {
-        width: '100%',
-        height: 48,
-        backgroundColor: '#F1F5F9',
-        borderRadius: 12,
-        justifyContent: 'center',
-        alignItems: 'center',
+        width: '100%', // ความกว้างเต็มพื้นที่
+        height: 48, // ความสูงปุ่ม
+        backgroundColor: '#F1F5F9', // สีปุ่มยกเลิก
+        borderRadius: 12, // มุมโค้ง
+        justifyContent: 'center', // จัดกึ่งกลางแนวตั้ง
+        alignItems: 'center', // จัดกึ่งกลางแนวนอน
     },
-    cancelBtnText: { color: '#64748B', fontSize: 15, fontWeight: '600' },
+    cancelBtnText: { color: '#64748B', fontSize: 15, fontWeight: '600' }, // ตัวอักษรปุ่มยกเลิก
 });

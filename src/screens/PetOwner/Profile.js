@@ -7,52 +7,57 @@ import * as SecureStore from "expo-secure-store";
 import { useFocusEffect } from '@react-navigation/native';
 import { API_URL } from '../../config';
 
+// Component หลักของหน้าโปรไฟล์และการตั้งค่าบัญชีของเจ้าของสัตว์เลี้ยง
 export default function Profile({ navigation, setIsLoggedIn }) {
-  const [userData, setUserData] = useState(null);
-  const [profileData, setProfileData] = useState(null);
-  const [refreshing, setRefreshing] = useState(false);
-  const [loading, setLoading] = useState(true);
+  // State เก็บข้อมูลบัญชีผู้ใช้ โปรไฟล์ และสถานะการโหลดหน้าจอ
+  const [userData, setUserData] = useState(null); // เก็บข้อมูลบัญชีผู้ใช้ (เช่น อีเมล)
+  const [profileData, setProfileData] = useState(null); // เก็บข้อมูลโปรไฟล์เจ้าของสัตว์เลี้ยง
+  const [refreshing, setRefreshing] = useState(false); // สถานะดึงหน้าจอลงเพื่อรีเฟรช
+  const [loading, setLoading] = useState(true); // สถานะกำลังโหลดข้อมูลครั้งแรก
 
   // ดึงข้อมูลโปรไฟล์สดจาก Backend Database
   const fetchLatestProfile = async () => {
     try {
-      const userStr = await SecureStore.getItemAsync("user");
-      const profileStr = await SecureStore.getItemAsync("pet_owners");
+      const userStr = await SecureStore.getItemAsync("user"); // อ่านข้อมูลบัญชีผู้ใช้จากเครื่อง
+      const profileStr = await SecureStore.getItemAsync("pet_owners"); // อ่านข้อมูลโปรไฟล์ที่บันทึกไว้ในเครื่อง
 
-      if (userStr) setUserData(JSON.parse(userStr));
+      if (userStr) setUserData(JSON.parse(userStr)); // ตั้งค่าข้อมูลบัญชีผู้ใช้ลง State
 
       if (profileStr) {
         const localProfile = JSON.parse(profileStr);
-        const ownerId = localProfile.pet_owner_id ?? localProfile.pet_owners_id;
+        const ownerId = localProfile.pet_owner_id ?? localProfile.pet_owners_id; // ดึงรหัส ID เจ้าของสัตว์เลี้ยง
 
-        const response = await fetch(`${API_URL}/profile/petowner/${ownerId}`);
+        const response = await fetch(`${API_URL}/profile/petowner/${ownerId}`); // ยิง API ดึงข้อมูลโปรไฟล์ล่าสุดจากเซิร์ฟเวอร์
         if (response.ok) {
           const freshProfile = await response.json();
-          setProfileData(freshProfile);
-          await SecureStore.setItemAsync("pet_owners", JSON.stringify(freshProfile));
+          setProfileData(freshProfile); // อัปเดตข้อมูลล่าสุดลง State
+          await SecureStore.setItemAsync("pet_owners", JSON.stringify(freshProfile)); // อัปเดตข้อมูลลงหน่วยความจำเครื่อง
         } else {
-          setProfileData(localProfile);
+          setProfileData(localProfile); // หากดึงจากเซิร์ฟเวอร์ไม่สำเร็จ ให้ใช้ข้อมูลเดิมในเครื่องแสดงแทน
         }
       }
     } catch (error) {
       console.log("Fetch Profile Error:", error);
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      setLoading(false); // ปิดตัวหมุนโหลดหน้าจอ
+      setRefreshing(false); // ปิดตัวหมุนตอนดึงรีเฟรช
     }
   };
 
+  // โหลดข้อมูลโปรไฟล์ใหม่ทุกครั้งที่เปิดเข้ามาหน้านี้
   useFocusEffect(
     useCallback(() => {
       fetchLatestProfile();
     }, [])
   );
 
+  // ฟังก์ชันทำงานเมื่อผู้ใช้ดึงหน้าจอลงเพื่อรีเฟรชข้อมูล
   const onRefresh = () => {
     setRefreshing(true);
     fetchLatestProfile();
   };
 
+  // ฟังก์ชันยืนยันและออกจากระบบ (ล้างข้อมูลล็อกอินออกจากเครื่อง)
   const handleLogout = () => {
     Alert.alert("ออกจากระบบ", "คุณต้องการออกจากระบบหรือไม่?", [
       { text: "ยกเลิก", style: "cancel" },
@@ -60,19 +65,21 @@ export default function Profile({ navigation, setIsLoggedIn }) {
         text: "ออกจากระบบ",
         style: "destructive",
         onPress: async () => {
-          await SecureStore.deleteItemAsync("token");
-          await SecureStore.deleteItemAsync("user");
-          await SecureStore.deleteItemAsync("pet_owners");
-          setIsLoggedIn(false);
+          await SecureStore.deleteItemAsync("token"); // ลบ Token
+          await SecureStore.deleteItemAsync("user"); // ลบข้อมูลบัญชีผู้ใช้
+          await SecureStore.deleteItemAsync("pet_owners"); // ลบข้อมูลโปรไฟล์เจ้าของสัตว์เลี้ยง
+          setIsLoggedIn(false); // เปลี่ยนสถานะแอปกลับไปหน้าเข้าสู่ระบบ
         },
       },
     ]);
   };
 
+  // จัดเตรียมชื่อสำหรับแสดงบนการ์ดโปรไฟล์ (ชื่อ-นามสกุล หรือ Username)
   const displayName = profileData?.first_name
     ? `${profileData.first_name} ${profileData.last_name || ''}`.trim()
     : (profileData?.username || 'เจ้าของสัตว์เลี้ยง');
 
+  // แปลงรหัสเพศเป็นคำภาษาไทย
   const translateGender = (gender) => {
     switch (gender) {
       case 'male': return 'ชาย';
@@ -83,6 +90,7 @@ export default function Profile({ navigation, setIsLoggedIn }) {
     }
   };
 
+  // รวมข้อมูลที่อยู่แต่ละส่วนเข้าด้วยกันเป็นข้อความเดียว
   const formatAddress = () => {
     if (!profileData) return 'ยังไม่ได้กรอกข้อมูลที่อยู่';
     const parts = [
@@ -96,6 +104,7 @@ export default function Profile({ navigation, setIsLoggedIn }) {
     return parts.length > 0 ? parts.join(' ') : 'ยังไม่ได้กรอกข้อมูลที่อยู่';
   };
 
+  // ฟังก์ชันขอรหัส OTP ทางอีเมลเพื่อเปลี่ยนรหัสผ่าน
   const handleRequestChangePassword = () => {
     if (!userData?.email) {
       return Alert.alert("แจ้งเตือน", "ไม่พบข้อมูลอีเมลของคุณ กรุณารอโหลดข้อมูลสักครู่ หรือล็อกอินใหม่อีกครั้ง");
@@ -108,13 +117,13 @@ export default function Profile({ navigation, setIsLoggedIn }) {
         onPress: async () => {
           try {
             const response = await fetch(`${API_URL}/request-otp`, {
-              method: "POST",
+              method: "POST", // ยิง API ขอส่งรหัส OTP ไปยังอีเมลผู้ใช้
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ email: userData.email }),
             });
 
             if (response.ok) {
-              navigation.navigate("ChangePasswordOTP", { email: userData.email });
+              navigation.navigate("ChangePasswordOTP", { email: userData.email }); // ไปหน้ากรอกรหัส OTP
             } else {
               const result = await response.json();
               Alert.alert("ผิดพลาด", result.message || "ไม่สามารถส่ง OTP ได้");
@@ -128,6 +137,7 @@ export default function Profile({ navigation, setIsLoggedIn }) {
     ]);
   };
 
+  // ส่วนของ UI
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <StatusBar style="light" />
@@ -148,7 +158,7 @@ export default function Profile({ navigation, setIsLoggedIn }) {
           <ActivityIndicator size="large" color="#2C4A6F" style={{ marginVertical: 40 }} />
         ) : (
           <>
-            {/* Profile Card */}
+            {/* Profile Card (การ์ดข้อมูลรูปโปรไฟล์ ชื่อ อีเมล และปุ่มแก้ไข) */}
             <View style={styles.profileCard}>
               <View style={styles.profileHeaderRow}>
                 <View style={styles.avatarContainer}>
@@ -181,7 +191,7 @@ export default function Profile({ navigation, setIsLoggedIn }) {
               </TouchableOpacity>
             </View>
 
-            {/*ข้อมูลทั่วไป (ปรับ UI ใหม่ให้สวยงาม สบายตา) */}
+            {/* ข้อมูลทั่วไป (เพศ เบอร์โทรศัพท์ และที่อยู่) */}
             <View style={styles.infoCard}>
               <Text style={styles.infoSectionTitle}>ข้อมูลทั่วไป</Text>
 
@@ -214,7 +224,7 @@ export default function Profile({ navigation, setIsLoggedIn }) {
               </View>
             </View>
 
-            {/* Menu Items */}
+            {/* Menu Items (เมนูทางลัดไปยังหน้าต่างๆ และการจัดการบัญชี) */}
             <View style={styles.menuCard}>
               <TouchableOpacity style={styles.menuItem} onPress={() => navigation.navigate("Clinic")} activeOpacity={0.7}>
                 <View style={styles.iconWrap}>
@@ -265,72 +275,73 @@ export default function Profile({ navigation, setIsLoggedIn }) {
   );
 }
 
+// ส่วนกำหนดสไตล์
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F4F8FB' },
+  container: { flex: 1, backgroundColor: '#F4F8FB' }, // พื้นหลังหลัก
   header: {
-    backgroundColor: '#20435C',
+    backgroundColor: '#20435C', // สีแถบส่วนหัว
     paddingHorizontal: 16,
     paddingTop: 16,
     paddingBottom: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: 'center', // จัดหัวข้อกึ่งกลางแนวนอน
+    justifyContent: 'center', // จัดหัวข้อกึ่งกลางแนวตั้ง
   },
-  headerTitle: { fontSize: 18, fontWeight: 'bold', color: '#FFFFFF', lineHeight: 24 },
-  scrollContent: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 30 },
+  headerTitle: { fontSize: 18, fontWeight: 'bold', color: '#FFFFFF', lineHeight: 24 }, // ตัวอักษรหัวข้อส่วนบน
+  scrollContent: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 30 }, // ระยะห่างรอบเนื้อหา ScrollView
 
   profileCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 16,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: '#E2EBF2',
+    backgroundColor: '#FFFFFF', // พื้นหลังการ์ดสีขาว
+    borderRadius: 16, // มุมโค้ง
+    padding: 16, // ระยะห่างภายใน
+    marginBottom: 12, // ระยะห่างด้านล่าง
+    borderWidth: 1, // ความหนาขอบ
+    borderColor: '#E2EBF2', // สีขอบ
   },
   profileHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 14,
+    flexDirection: 'row', // จัดรูปโปรไฟล์คู่กับข้อมูลด้านขวาแนวนอน
+    alignItems: 'center', // จัดกึ่งกลางแนวตั้ง
+    marginBottom: 14, // ระยะห่างเหนือปุ่มแก้ไขโปรไฟล์
   },
   avatarContainer: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
-    borderWidth: 2,
+    width: 68, // ความกว้างวงกลมรูป
+    height: 68, // ความสูงวงกลมรูป
+    borderRadius: 34, // มุมโค้งวงกลม
+    borderWidth: 2, // ขอบสีฟ้า
     borderColor: '#96B9D7',
-    justifyContent: 'center',
-    alignItems: 'center',
-    overflow: 'hidden',
-    backgroundColor: '#F0F5FA',
+    justifyContent: 'center', // จัดไอคอนกึ่งกลางแนวตั้ง
+    alignItems: 'center', // จัดไอคอนกึ่งกลางแนวนอน
+    overflow: 'hidden', // ตัดส่วนเกินรูปภาพ
+    backgroundColor: '#F0F5FA', // พื้นหลังตอนไม่มีรูป
   },
-  avatarImage: { width: '100%', height: '100%' },
-  profileMainInfo: { marginLeft: 14, flex: 1 },
-  nameText: { fontSize: 18, fontWeight: 'bold', color: '#1E3A5F' },
-  emailText: { fontSize: 13, color: '#64748B', marginTop: 2, marginBottom: 6 },
+  avatarImage: { width: '100%', height: '100%' }, // รูปโปรไฟล์เต็มกรอบวงกลม
+  profileMainInfo: { marginLeft: 14, flex: 1 }, // กล่องชื่อ อีเมล และป้ายสถานะ
+  nameText: { fontSize: 18, fontWeight: 'bold', color: '#1E3A5F' }, // ชื่อผู้ใช้
+  emailText: { fontSize: 13, color: '#64748B', marginTop: 2, marginBottom: 6 }, // อีเมลผู้ใช้
   badge: {
-    flexDirection: 'row',
+    flexDirection: 'row', // จัดไอคอนโล่กับข้อความแนวนอน
     alignItems: 'center',
-    backgroundColor: '#EBF3FA',
+    backgroundColor: '#EBF3FA', // พื้นหลังสีฟ้าอ่อน
     paddingHorizontal: 10,
     paddingVertical: 3,
-    borderRadius: 8,
-    alignSelf: 'flex-start',
+    borderRadius: 8, // มุมโค้ง
+    alignSelf: 'flex-start', // กว้างพอดีกับข้อความ
   },
-  badgeText: { fontSize: 11, color: '#2C4A6F', fontWeight: 'bold' },
+  badgeText: { fontSize: 11, color: '#2C4A6F', fontWeight: 'bold' }, // ตัวอักษรป้ายสถานะเจ้าของสัตว์เลี้ยง
 
   editProfileBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#2C4A6F',
-    height: 40,
-    borderRadius: 10,
+    flexDirection: 'row', // จัดไอคอนดินสอกับข้อความแนวนอน
+    alignItems: 'center', // จัดกึ่งกลางแนวตั้ง
+    justifyContent: 'center', // จัดกึ่งกลางแนวนอน
+    backgroundColor: '#2C4A6F', // พื้นหลังสีน้ำเงินเข้ม
+    height: 40, // ความสูงปุ่ม
+    borderRadius: 10, // มุมโค้ง
   },
-  editProfileBtnText: { color: '#FFFFFF', fontSize: 13, fontWeight: 'bold' },
+  editProfileBtnText: { color: '#FFFFFF', fontSize: 13, fontWeight: 'bold' }, // ตัวอักษรปุ่มแก้ไขโปรไฟล์
 
-  //สไตล์ใหม่ของการ์ด "ข้อมูลทั่วไป"
+  // สไตล์ของการ์ด "ข้อมูลทั่วไป"
   infoCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
+    backgroundColor: '#FFFFFF', // พื้นหลังการ์ดสีขาว
+    borderRadius: 16, // มุมโค้ง
     padding: 16,
     marginBottom: 12,
     borderWidth: 1,
@@ -341,58 +352,58 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     color: '#1E3A5F',
     marginBottom: 12,
-    borderBottomWidth: 1,
+    borderBottomWidth: 1, // เส้นคั่นใต้หัวข้อการ์ด
     borderBottomColor: '#F1F5F9',
     paddingBottom: 8
   },
   infoRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: 'row', // จัดหัวข้อซ้ายและค่าข้อมูลขวาแนวนอน
+    justifyContent: 'space-between', // กระจายซ้าย-ขวา
+    alignItems: 'center', // จัดกึ่งกลางแนวตั้ง
     paddingVertical: 10,
-    borderBottomWidth: 1,
+    borderBottomWidth: 1, // เส้นคั่นบางๆ ระหว่างแถว
     borderBottomColor: '#F8FAFC'
   },
   infoLabelGroup: {
-    flexDirection: 'row',
+    flexDirection: 'row', // จัดไอคอนคู่กับข้อความหัวข้อแนวนอน
     alignItems: 'center',
   },
-  infoLabel: { fontSize: 13, color: '#64748B', fontWeight: '500' },
-  infoValue: { fontSize: 13, fontWeight: 'bold', color: '#1E3A5F' },
+  infoLabel: { fontSize: 13, color: '#64748B', fontWeight: '500' }, // ข้อความหัวข้อฝั่งซ้าย
+  infoValue: { fontSize: 13, fontWeight: 'bold', color: '#1E3A5F' }, // ข้อความค่าข้อมูลฝั่งขวา
 
   addressBox: {
-    width: '100%',
-    backgroundColor: '#F8FAFC',
-    borderRadius: 10,
+    width: '100%', // กว้างเต็มการ์ด
+    backgroundColor: '#F8FAFC', // พื้นหลังกล่องที่อยู่สีเทาอ่อนมาก
+    borderRadius: 10, // มุมโค้ง
     padding: 12,
     marginTop: 8,
     borderWidth: 1,
     borderColor: '#F1F5F9',
   },
-  addressValueText: { fontSize: 13, color: '#1E3A5F', lineHeight: 20, fontWeight: '500' },
+  addressValueText: { fontSize: 13, color: '#1E3A5F', lineHeight: 20, fontWeight: '500' }, // ข้อความที่อยู่
 
   menuCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
+    backgroundColor: '#FFFFFF', // พื้นหลังการ์ดเมนูสีขาว
+    borderRadius: 16, // มุมโค้ง
     paddingHorizontal: 16,
     borderWidth: 1,
     borderColor: '#E2EBF2',
   },
   menuItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 14,
-    borderBottomWidth: 1,
+    flexDirection: 'row', // จัดไอคอน ชื่อเมนู และลูกศรแนวนอน
+    alignItems: 'center', // จัดกึ่งกลางแนวตั้ง
+    paddingVertical: 14, // ระยะห่างบนล่างของแต่ละแถวเมนู
+    borderBottomWidth: 1, // เส้นคั่นระหว่างรายการเมนู
     borderBottomColor: '#F1F5F9',
   },
   iconWrap: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    backgroundColor: '#EBF3FA',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 12,
+    width: 36, // ความกว้างกล่องไอคอน
+    height: 36, // ความสูงกล่องไอคอน
+    borderRadius: 10, // มุมโค้ง
+    backgroundColor: '#EBF3FA', // พื้นหลังสีฟ้าอ่อน
+    justifyContent: 'center', // จัดไอคอนกึ่งกลางแนวตั้ง
+    alignItems: 'center', // จัดไอคอนกึ่งกลางแนวนอน
+    marginRight: 12, // ระยะห่างด้านขวา
   },
-  menuText: { flex: 1, fontSize: 14, fontWeight: '600', color: '#1E3A5F' },
+  menuText: { flex: 1, fontSize: 14, fontWeight: '600', color: '#1E3A5F' }, // ชื่อเมนู
 });
