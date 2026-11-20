@@ -39,6 +39,13 @@ export default function AppointmentHistoryTab({
   const [selectedPetId, setSelectedPetId] = useState('all'); // เก็บ ID สัตว์เลี้ยงที่เลือกกรอง ('all' คือทั้งหมด)
   const [dateOrder, setDateOrder] = useState('desc'); // เก็บรูปแบบการเรียงวันที่ ('desc' ล่าสุด, 'asc' เก่าสุด)
 
+  // ฟังก์ชันเช็กว่าคลินิกมีการขอเลื่อนวัน/เวลา และรอเจ้าของตัดสินใจอยู่หรือไม่
+  const isWaitingOwnerConfirm = (item) => {
+    const isActiveStatus = item?.status === 'pending' || item?.status === 'confirmed';
+    const detail = String(item?.status_detail || '').trim();
+    return isActiveStatus && detail.length > 0 && !detail.endsWith('(เจ้าของยืนยันเวลาใหม่แล้ว)');
+  };
+
   // ฟังก์ชันแปลประเภทการนัดหมายเป็นภาษาไทย
   const translateType = (type) => {
     switch (type) {
@@ -85,7 +92,13 @@ export default function AppointmentHistoryTab({
     }
 
     if (selectedFilter !== 'all') { // กรองตามสถานะที่เลือก
-      result = result.filter(item => item.status === selectedFilter);
+      if (selectedFilter === 'rescheduled') {
+        result = result.filter(item => isWaitingOwnerConfirm(item));
+      } else if (selectedFilter === 'pending' || selectedFilter === 'confirmed') {
+        result = result.filter(item => item.status === selectedFilter && !isWaitingOwnerConfirm(item));
+      } else {
+        result = result.filter(item => item.status === selectedFilter);
+      }
     }
 
     result.sort((a, b) => { // เรียงลำดับตามวันและเวลานัดหมาย
@@ -103,17 +116,29 @@ export default function AppointmentHistoryTab({
 
   // ฟังก์ชันสร้างการ์ดประวัติการนัดหมายแต่ละรายการ
   const renderHistoryCard = ({ item }) => {
+    const waitingConfirm = isWaitingOwnerConfirm(item); // เช็กว่าคลินิกขอเลื่อนเวลาและรอเจ้าของยืนยันหรือไม่
+
     let statusColor = '#F5A623'; // สีเริ่มต้นสำหรับสถานะรอยืนยัน
     let statusLabel = 'รอยืนยัน'; // ข้อความเริ่มต้นสำหรับสถานะรอยืนยัน
 
-    if (item.status === 'confirmed') { statusColor = '#4CAF50'; statusLabel = 'ใกล้ถึงแล้ว'; } // สถานะยืนยันแล้ว
-    if (item.status === 'cancelled') { statusColor = '#F44336'; statusLabel = 'ยกเลิก'; } // สถานะยกเลิก
-    if (item.status === 'completed') { statusColor = '#2196F3'; statusLabel = 'สำเร็จ'; } // สถานะเสร็จสิ้น
+    if (waitingConfirm) {
+      statusColor = '#7C3AED';
+      statusLabel = 'รอคุณยืนยันเวลา';
+    } else if (item.status === 'confirmed') {
+      statusColor = '#4CAF50';
+      statusLabel = 'ใกล้ถึงแล้ว';
+    } else if (item.status === 'cancelled') {
+      statusColor = '#F44336';
+      statusLabel = 'ยกเลิก';
+    } else if (item.status === 'completed') {
+      statusColor = '#2196F3';
+      statusLabel = 'สำเร็จ';
+    }
 
     const petName = item.pet_name || item.pets?.pet_name; // ดึงชื่อสัตว์เลี้ยง
 
     return (
-      <View style={styles.historyCard}>
+      <View style={[styles.historyCard, waitingConfirm && styles.historyCardRescheduled]}>
         {/* แถวบน: ชื่อคลินิก ชื่อสัตว์เลี้ยง และป้ายสถานะ */}
         <View style={styles.historyHeader}>
           <View style={{ flex: 1, marginRight: 8 }}>
@@ -131,6 +156,18 @@ export default function AppointmentHistoryTab({
             <Text style={styles.statusText}>{statusLabel}</Text>
           </View>
         </View>
+
+        {/* กล่องแจ้งเตือนเมื่อคลินิกขอเลื่อนวัน/เวลานัดหมาย */}
+        {waitingConfirm && (
+          <View style={styles.rescheduleBox}>
+            <Feather name="calendar" size={14} color="#6D28D9" style={{ marginRight: 6, marginTop: 1 }} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.rescheduleBoxTitle}>คลินิกขอเลื่อนวัน/เวลานัดหมาย</Text>
+              <Text style={styles.rescheduleBoxText}>{item.status_detail}</Text>
+              <Text style={styles.rescheduleBoxHint}>กด "ดูรายละเอียด" เพื่อยืนยันเวลาใหม่หรือยกเลิก</Text>
+            </View>
+          </View>
+        )}
 
         {/* กล่องแสดงประเภทและชื่อบริการ */}
         <View style={styles.typeBox}>
@@ -171,11 +208,13 @@ export default function AppointmentHistoryTab({
             </Text>
           </View>
           <TouchableOpacity
-            style={styles.detailBtn}
+            style={[styles.detailBtn, waitingConfirm && styles.detailBtnHighlight]}
             onPress={() => onViewDetail(item.appointment_id)}
           >
-            <Text style={styles.detailBtnText}>ดูรายละเอียด</Text>
-            <Feather name="chevron-right" size={14} color="#0056D2" style={{ marginLeft: 2 }} />
+            <Text style={[styles.detailBtnText, waitingConfirm && styles.detailBtnTextHighlight]}>
+              {waitingConfirm ? 'ตัดสินใจ / ดูรายละเอียด' : 'ดูรายละเอียด'}
+            </Text>
+            <Feather name="chevron-right" size={14} color={waitingConfirm ? '#FFF' : '#0056D2'} style={{ marginLeft: 2 }} />
           </TouchableOpacity>
         </View>
       </View>
@@ -238,6 +277,9 @@ export default function AppointmentHistoryTab({
           <TouchableOpacity style={[styles.filterChip, selectedFilter === 'pending' && styles.filterChipPending]} onPress={() => setSelectedFilter('pending')}>
             <Text style={[styles.filterText, selectedFilter === 'pending' && styles.filterTextActive]}>รอยืนยัน</Text>
           </TouchableOpacity>
+          <TouchableOpacity style={[styles.filterChip, selectedFilter === 'rescheduled' && styles.filterChipRescheduled]} onPress={() => setSelectedFilter('rescheduled')}>
+            <Text style={[styles.filterText, selectedFilter === 'rescheduled' && styles.filterTextActive]}>รอคุณยืนยันเวลา</Text>
+          </TouchableOpacity>
           <TouchableOpacity style={[styles.filterChip, selectedFilter === 'confirmed' && styles.filterChipConfirmed]} onPress={() => setSelectedFilter('confirmed')}>
             <Text style={[styles.filterText, selectedFilter === 'confirmed' && styles.filterTextActive]}>ใกล้ถึงแล้ว</Text>
           </TouchableOpacity>
@@ -287,6 +329,7 @@ const styles = StyleSheet.create({
   filterChip: { paddingHorizontal: 14, paddingVertical: 6, backgroundColor: '#FFF', borderRadius: 20, marginRight: 8, borderWidth: 1, borderColor: '#D0E1FD', justifyContent: 'center', alignItems: 'center', height: 34 }, // ปุ่มตัวกรองสถานะ
   filterChipAll: { backgroundColor: '#0056D2', borderColor: '#0056D2' }, // สีปุ่มสถานะทั้งหมด
   filterChipPending: { backgroundColor: '#F5A623', borderColor: '#F5A623' }, // สีปุ่มรอยืนยัน
+  filterChipRescheduled: { backgroundColor: '#7C3AED', borderColor: '#7C3AED' }, // สีปุ่มรอคุณยืนยันเวลา
   filterChipConfirmed: { backgroundColor: '#4CAF50', borderColor: '#4CAF50' }, // สีปุ่มใกล้ถึงแล้ว
   filterChipCompleted: { backgroundColor: '#2196F3', borderColor: '#2196F3' }, // สีปุ่มสำเร็จ
   filterChipCancelled: { backgroundColor: '#F44336', borderColor: '#F44336' }, // สีปุ่มยกเลิก
@@ -295,12 +338,18 @@ const styles = StyleSheet.create({
   listContainer: { paddingHorizontal: 20, paddingBottom: 20 }, // ระยะห่างรอบรายการการ์ด
 
   historyCard: { backgroundColor: '#FFF', borderRadius: 12, padding: 15, marginBottom: 15, shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 3, elevation: 2, borderWidth: 1, borderColor: '#EAF4F4' }, // การ์ดประวัติแต่ละใบ
+  historyCardRescheduled: { borderColor: '#C4B5FD', borderWidth: 1.5 }, // ขอบเน้นสีม่วงอ่อนเมื่อรอเจ้าของยืนยันเวลา
   historyHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 }, // ส่วนหัวของการ์ด
   historyClinicName: { fontSize: 16, fontWeight: 'bold', color: '#333' }, // ชื่อคลินิก
   petTagBadge: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#EFF6FF', alignSelf: 'flex-start', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, marginTop: 3 }, // ป้ายชื่อสัตว์เลี้ยง
   petTagText: { fontSize: 11, color: '#0056D2', fontWeight: 'bold' }, // ตัวอักษรชื่อสัตว์เลี้ยง
   statusBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 15 }, // ป้ายสถานะมุมขวาบน
   statusText: { color: '#FFF', fontSize: 11, fontWeight: 'bold' }, // ตัวอักษรในป้ายสถานะ
+
+  rescheduleBox: { backgroundColor: '#F5F3FF', padding: 10, borderRadius: 8, marginBottom: 10, borderWidth: 1, borderColor: '#DDD6FE', flexDirection: 'row', alignItems: 'flex-start' }, // กล่องแจ้งเตือนคลินิกขอเลื่อนนัด
+  rescheduleBoxTitle: { fontSize: 12, fontWeight: 'bold', color: '#5B21B6', marginBottom: 2 }, // หัวข้อแจ้งเตือนเลื่อนนัด
+  rescheduleBoxText: { fontSize: 12, color: '#6D28D9', lineHeight: 17 }, // รายละเอียดการเลื่อนนัด
+  rescheduleBoxHint: { fontSize: 11, color: '#7C3AED', fontWeight: '600', marginTop: 4 }, // คำแนะนำให้กดเข้าไปตัดสินใจ
 
   typeBox: { backgroundColor: '#F8FBFF', padding: 10, borderRadius: 8, marginBottom: 10, borderWidth: 1, borderColor: '#EAF4F4' }, // กล่องประเภทและบริการ
   infoRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 4 }, // แถวข้อมูลย่อย
@@ -320,7 +369,9 @@ const styles = StyleSheet.create({
   historyDateText: { fontSize: 13, color: '#666' }, // ตัวอักษรวันเวลานัด
 
   detailBtn: { backgroundColor: '#EAF4F4', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10, flexDirection: 'row', alignItems: 'center' }, // ปุ่มดูรายละเอียด
+  detailBtnHighlight: { backgroundColor: '#6D28D9' }, // ปุ่มเน้นสีม่วงเมื่อรอเจ้าของตัดสินใจ
   detailBtnText: { color: '#0056D2', fontSize: 12, fontWeight: 'bold' }, // ตัวอักษรปุ่มดูรายละเอียด
+  detailBtnTextHighlight: { color: '#FFF' }, // ตัวอักษรสีขาวบนปุ่มสีม่วง
 
   emptyStateContainer: { alignItems: 'center', justifyContent: 'center', marginTop: 60 }, // กล่องแสดงตอนไม่มีข้อมูล
   emptyStateText: { color: '#999', fontSize: 14 } // ข้อความตอนไม่มีข้อมูล
